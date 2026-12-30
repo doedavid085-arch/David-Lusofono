@@ -15,6 +15,8 @@ import {
   Loader2,
   AlertCircle,
   RefreshCw,
+  Mail,
+  CheckCircle2,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
@@ -24,18 +26,30 @@ import { CoursesView } from './components/CoursesView';
 import { LessonPlayerView } from './components/LessonPlayerView';
 import { ChallengesView, PollsView } from './components/CommunityViews';
 import { AdminView } from './components/AdminView';
-import { SupportView } from './components/SupportView';
-import { auth, getIdTokenResult, onIdTokenChanged, signOut } from './lib/firebase';
 import {
-  checkAdminDocExists,
+  ADMIN_DIAG_BUILD_TAG,
+  AdminDiagnosticPanel,
+  type AdminDiagnosticState,
+} from './components/AdminDiagnosticPanel';
+import { SupportView } from './components/SupportView';
+import {
+  auth,
+  getIdTokenResult,
+  onIdTokenChanged,
+  sendEmailVerification,
+  signOut,
+} from './lib/firebase';
+import {
   checkIsAdminUser,
   ensureUserProfile,
+  inspectAdminDoc,
   loadCurriculum,
   loadLearnerProgress,
   loadLearnerResults,
   markLessonCompleted,
   recordEvaluationResult,
   recordLessonStarted,
+  testAdminsListRead,
   updateUserPreferences,
 } from './lib/dataService';
 import {
@@ -103,9 +117,18 @@ export default function App() {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminEmailNeedsVerification, setAdminEmailNeedsVerification] = useState(false);
+  const [adminDiag, setAdminDiag] = useState<AdminDiagnosticState | null>(null);
   const [recheckingAdmin, setRecheckingAdmin] = useState(false);
+  const [sendingVerification, setSendingVerification] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+  const [verificationFeedback, setVerificationFeedback] = useState<{
+    type: 'success' | 'info' | 'error';
+    text: string;
+  } | null>(null);
+  const [adminUnlockedBanner, setAdminUnlockedBanner] = useState(false);
   const sessionSeqRef = useRef(0);
   const forcedReloadUidRef = useRef<string | null>(null);
+  const recheckFeedbackPendingRef = useRef(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
@@ -209,10 +232,15 @@ export default function App() {
 
     if (!user) {
       forcedReloadUidRef.current = null;
+      recheckFeedbackPendingRef.current = false;
       setFirebaseUser(null);
       setProfile(null);
       setIsAdmin(false);
       setAdminEmailNeedsVerification(false);
+      setAdminDiag(null);
+      setVerificationFeedback(null);
+      setAdminUnlockedBanner(false);
+      setResendCooldown(0);
       setProgress([]);
       setResults([]);
       setChallengeAttempts([]);
@@ -221,8 +249,14 @@ export default function App() {
     }
 
     const normalizedAdminEmail = ADMIN_EMAIL.trim().toLowerCase();
-    const initialEmail = (user.email || '').trim().toLowerCase();
+    const initialEmailRaw = user.email || '';
+    const initialEmail = initialEmailRaw.trim().toLowerCase();
     const isAdminCandidate = initialEmail === normalizedAdminEmail;
+    const emailVerifiedBeforeReload = Boolean(user.emailVerified);
+    let reloadError: string | null = null;
+    let tokenError: string | null = null;
+    let profileError: string | null = null;
+    let didReload = false;
 
     // Force fresh server reload + ID token at most ONCE per UID when restored as unverified admin candidate
     // (fixes stale IndexedDB auth cache differences between Chrome and Edge without causing an onIdTokenChanged loop).
@@ -232,16 +266,19 @@ export default function App() {
 
     if (shouldForceRefresh) {
       forcedReloadUidRef.current = user.uid;
+      didReload = true;
       try {
         await user.reload();
-      } catch {
-        // Keep current user snapshot if offline
+      } catch (err) {
+        reloadError = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
       }
       if (seq !== sessionSeqRef.current) return;
     }
 
+    const emailVerifiedAfterReload = Boolean(user.emailVerified);
     let claimEmail = '';
     let claimEmailVerified = false;
+    let signInProvider = '';
     let tokenResultLoaded = false;
     try {
       let tokenResult = await getIdTokenResult(user, shouldForceRefresh);
@@ -251,6 +288,8 @@ export default function App() {
         ? tokenResult.claims.email.trim().toLowerCase()
         : '';
       claimEmailVerified = tokenResult.claims.email_verified === true;
+      signInProvider =
+        typeof tokenResult.signInProvider === 'string' ? tokenResult.signInProvider : '';
 
       // If the user object reports verified email but the cached ID token is stale,
       // refresh the token once so claims match firestore.rules.
@@ -268,18 +307,28 @@ export default function App() {
           ? tokenResult.claims.email.trim().toLowerCase()
           : claimEmail;
         claimEmailVerified = tokenResult.claims.email_verified === true;
+        signInProvider =
+          typeof tokenResult.signInProvider === 'string' ? tokenResult.signInProvider : signInProvider;
       }
-    } catch {
-      // Fallback to user object fields if offline
+    } catch (err) {
+      tokenError = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
     }
 
     const effectiveEmail = (claimEmail || user.email || '').trim();
     const matchesAdminEmailClaim = effectiveEmail.toLowerCase() === normalizedAdminEmail;
+    const claimMatchesAdminEmail = claimEmail === normalizedAdminEmail;
     // Match firestore.rules strictly for ADMIN_EMAIL: require token email_verified claim when token loaded.
     const effectiveVerified =
       tokenResultLoaded && matchesAdminEmailClaim
         ? claimEmailVerified
         : Boolean(claimEmailVerified || user.emailVerified);
+    const bootstrapRulePassed = Boolean(claimMatchesAdminEmail && claimEmailVerified);
+    const providerIds = Array.isArray(user.providerData)
+      ? user.providerData
+          .map((p) => (typeof p?.providerId === 'string' ? p.providerId : ''))
+          .filter(Boolean)
+      : [];
+
     const info = {
       uid: user.uid,
       email: effectiveEmail,
@@ -288,22 +337,47 @@ export default function App() {
     };
     setFirebaseUser(info);
 
+    let adminDocDiag: AdminDiagnosticState['adminDoc'] = null;
+    let adminListDiag: AdminDiagnosticState['adminListCheck'] = null;
+    let finalIsAdmin = false;
+    let profileLoaded = false;
+
     // Run admin verification INDEPENDENTLY from ensureUserProfile so a slow/failing
     // profile write never blocks or hides the Administration space.
-    const adminCheckPromise = checkAdminDocExists(info.uid)
-      .then((hasAdminDoc) => {
+    const adminCheckPromise = inspectAdminDoc(info.uid)
+      .then(async (docDiag) => {
         if (seq !== sessionSeqRef.current) return;
-        const adminStatus = checkIsAdminUser(info.email, info.emailVerified, hasAdminDoc);
+        adminDocDiag = docDiag;
+        const adminStatus = checkIsAdminUser(info.email, info.emailVerified, docDiag.exists);
+        finalIsAdmin = adminStatus;
         setIsAdmin(adminStatus);
         const matchesAdminEmail = info.email.trim().toLowerCase() === normalizedAdminEmail;
         setAdminEmailNeedsVerification(Boolean(matchesAdminEmail && !adminStatus));
+
+        // Only run list /admins rule check for admin candidate or confirmed admin (never ordinary learners)
+        if (isAdminCandidate || claimMatchesAdminEmail || docDiag.exists || adminStatus) {
+          const listDiag = await testAdminsListRead();
+          if (seq !== sessionSeqRef.current) return;
+          adminListDiag = listDiag;
+        }
       })
-      .catch(() => {
+      .catch((err) => {
         if (seq !== sessionSeqRef.current) return;
-        const adminStatus = checkIsAdminUser(info.email, info.emailVerified, false);
-        setIsAdmin(adminStatus);
+        const fallbackStatus = checkIsAdminUser(info.email, info.emailVerified, false);
+        finalIsAdmin = fallbackStatus;
+        setIsAdmin(fallbackStatus);
         const matchesAdminEmail = info.email.trim().toLowerCase() === normalizedAdminEmail;
-        setAdminEmailNeedsVerification(Boolean(matchesAdminEmail && !adminStatus));
+        setAdminEmailNeedsVerification(Boolean(matchesAdminEmail && !fallbackStatus));
+        adminDocDiag = {
+          path: `admins/${info.uid}`,
+          exists: false,
+          source: 'error',
+          uidFieldMatches: null,
+          errorCode: 'unexpected',
+          errorMessage: err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180),
+          serverErrorCode: null,
+          serverErrorMessage: null,
+        };
       });
 
     const profilePromise = ensureUserProfile(
@@ -315,10 +389,12 @@ export default function App() {
     )
       .then((userProfile) => {
         if (seq !== sessionSeqRef.current) return;
+        profileLoaded = true;
         setProfile(userProfile);
         setTheme(userProfile.themePreference);
       })
       .catch((err) => {
+        profileError = err instanceof Error ? err.message.slice(0, 180) : String(err).slice(0, 180);
         console.error('Error loading user profile:', err);
       });
 
@@ -326,20 +402,126 @@ export default function App() {
       await Promise.all([adminCheckPromise, profilePromise]);
     } finally {
       if (seq === sessionSeqRef.current) {
+        if (isAdminCandidate || claimMatchesAdminEmail || finalIsAdmin) {
+          setAdminDiag({
+            buildTag: ADMIN_DIAG_BUILD_TAG,
+            checkedAt: new Date().toLocaleTimeString('fr-FR', { hour12: false }),
+            origin: typeof window !== 'undefined' ? window.location.origin : '',
+            uid: info.uid,
+            userEmailRaw: initialEmailRaw,
+            userEmailNormalized: initialEmail,
+            matchesAdminEmail: isAdminCandidate || matchesAdminEmailClaim,
+            emailVerifiedBeforeReload,
+            emailVerifiedAfterReload,
+            didReload,
+            tokenLoaded: tokenResultLoaded,
+            claimEmail,
+            claimMatchesAdminEmail,
+            claimEmailVerified,
+            providerIds,
+            signInProvider,
+            bootstrapRulePassed,
+            adminDoc: adminDocDiag,
+            adminListCheck: adminListDiag,
+            isAdminResult: finalIsAdmin,
+            profileLoaded,
+            reloadError,
+            tokenError,
+            profileError,
+          });
+        } else {
+          setAdminDiag(null);
+        }
+
+        if (recheckFeedbackPendingRef.current) {
+          recheckFeedbackPendingRef.current = false;
+          if (finalIsAdmin) {
+            setVerificationFeedback(null);
+            setAdminUnlockedBanner(true);
+          } else if (reloadError || tokenError) {
+            setVerificationFeedback({
+              type: 'error',
+              text: 'Impossible de contacter Firebase pour vérifier votre adresse pour le moment. Vérifiez votre connexion et réessayez.',
+            });
+          } else {
+            setVerificationFeedback({
+              type: 'info',
+              text: 'Votre adresse e-mail n’est pas encore confirmée par Firebase. Cliquez sur le lien reçu par e-mail (vérifiez vos spams) ou utilisez « Renvoyer l’e-mail de vérification », puis cliquez à nouveau sur « Revérifier ».',
+            });
+          }
+        } else if (finalIsAdmin) {
+          setVerificationFeedback(null);
+        }
+
         setAuthReady(true);
       }
     }
   }, []);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
   const handleRecheckAdmin = useCallback(async () => {
     if (!auth.currentUser) return;
     setRecheckingAdmin(true);
+    setVerificationFeedback(null);
+    recheckFeedbackPendingRef.current = true;
     try {
       await resolveUserSession(auth.currentUser, true);
     } finally {
       setRecheckingAdmin(false);
     }
   }, [resolveUserSession]);
+
+  const handleResendVerification = useCallback(async () => {
+    const user = auth.currentUser;
+    if (!user || sendingVerification || resendCooldown > 0) return;
+    setSendingVerification(true);
+    setVerificationFeedback(null);
+    try {
+      try {
+        await user.reload();
+      } catch {
+        // Continue to attempt sending or surface clear error below
+      }
+      if (user.emailVerified) {
+        recheckFeedbackPendingRef.current = true;
+        await resolveUserSession(user, true);
+        return;
+      }
+      auth.languageCode = 'fr';
+      await sendEmailVerification(user);
+      setResendCooldown(60);
+      setVerificationFeedback({
+        type: 'success',
+        text: `E-mail de vérification envoyé à ${user.email || ADMIN_EMAIL}. Ouvrez le message (pensez à vérifier les courriers indésirables / spams), cliquez sur le lien de confirmation, puis revenez ici et cliquez sur « Revérifier ».`,
+      });
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
+      let text =
+        'Impossible d’envoyer l’e-mail de vérification pour le moment. Vous pouvez réessayer dans quelques instants ou vous reconnecter avec Google.';
+      if (code === 'auth/too-many-requests') {
+        text =
+          'Un e-mail de vérification a déjà été demandé récemment. Patientez quelques minutes et vérifiez vos spams avant de réessayer.';
+      } else if (code === 'auth/network-request-failed') {
+        text = 'Erreur réseau. Vérifiez votre connexion internet puis réessayez.';
+      } else if (code === 'auth/user-token-expired' || code === 'auth/requires-recent-login') {
+        text =
+          'Votre session a expiré. Déconnectez-vous puis reconnectez-vous avant de renvoyer l’e-mail.';
+      } else if (code === 'auth/invalid-email') {
+        text = 'L’adresse e-mail associée à ce compte est invalide.';
+      }
+      setVerificationFeedback({ type: 'error', text });
+    } finally {
+      setSendingVerification(false);
+    }
+  }, [sendingVerification, resendCooldown, resolveUserSession]);
 
   // Listen to Firebase Auth ID token changes (fires on restore, login, logout, and token refresh)
   useEffect(() => {
@@ -503,9 +685,9 @@ export default function App() {
             </nav>
 
             <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
-              {profile && (
+              {(profile?.email || firebaseUser?.email) && (
                 <div className="px-3.5 py-2 text-xs text-slate-500 dark:text-slate-400 truncate">
-                  {profile.email}
+                  {profile?.email || firebaseUser?.email}
                 </div>
               )}
               <button
@@ -577,6 +759,11 @@ export default function App() {
           {/* Mobile Drawer */}
           {mobileMenuOpen && (
             <div className="lg:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F151E] p-4 space-y-1">
+              {(profile?.email || firebaseUser?.email) && (
+                <div className="px-3 py-1.5 text-xs text-slate-500 dark:text-slate-400 truncate border-b border-slate-200 dark:border-slate-800 mb-1">
+                  {profile?.email || firebaseUser?.email}
+                </div>
+              )}
               {navItems.map((item) => {
                 const Icon = item.icon;
                 return (
@@ -620,24 +807,106 @@ export default function App() {
 
           {/* Main Workspace Content */}
           <main className="flex-1 p-6 sm:p-8 lg:p-10 max-w-6xl w-full mx-auto space-y-6">
-            {adminEmailNeedsVerification && (
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-xs sm:text-sm text-amber-900 dark:text-amber-100">
+            {adminUnlockedBanner && isAdmin && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-xs sm:text-sm text-emerald-900 dark:text-emerald-100">
                 <div className="flex items-start gap-2.5">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                  <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-700 dark:text-emerald-400" />
                   <span>
-                    Votre compte <strong>{ADMIN_EMAIL}</strong> est connecté, mais son adresse e-mail n’est pas marquée comme vérifiée sur cette session. Validez le lien de vérification reçu par e-mail ou reconnectez-vous avec Google pour afficher l’espace Administration.
+                    Votre adresse <strong>{firebaseUser?.email || ADMIN_EMAIL}</strong> est vérifiée. L’espace Administration est maintenant accessible.
                   </span>
                 </div>
-                <button
-                  type="button"
-                  disabled={recheckingAdmin}
-                  onClick={handleRecheckAdmin}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-[#131A24] border border-amber-300 dark:border-amber-700 rounded-lg hover:bg-amber-100/60 dark:hover:bg-amber-900/40 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${recheckingAdmin ? 'animate-spin' : ''}`} />
-                  Revérifier
-                </button>
+                <div className="flex items-center gap-2 self-start sm:self-auto shrink-0">
+                  {view !== 'admin' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setView('admin');
+                        setAdminUnlockedBanner(false);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg whitespace-nowrap cursor-pointer"
+                    >
+                      <ShieldCheck className="w-3.5 h-3.5" />
+                      Ouvrir l’Administration
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAdminUnlockedBanner(false)}
+                    aria-label="Fermer"
+                    className="p-1.5 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-100 dark:hover:bg-emerald-900/40 rounded-lg cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
+            )}
+
+            {adminEmailNeedsVerification && (
+              <div className="p-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-xs sm:text-sm text-amber-900 dark:text-amber-100 space-y-3">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex items-start gap-2.5">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                    <span>
+                      Votre compte <strong>{ADMIN_EMAIL}</strong> est connecté, mais son adresse e-mail n’est pas marquée comme vérifiée sur cette session. Envoyez ou ouvrez le lien de vérification reçu par e-mail (ou reconnectez-vous avec Google), puis cliquez sur <strong>« Revérifier »</strong> pour accéder à l’espace Administration.
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0 self-start lg:self-auto">
+                    <button
+                      type="button"
+                      disabled={sendingVerification || resendCooldown > 0}
+                      onClick={handleResendVerification}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                    >
+                      {sendingVerification ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Mail className="w-3.5 h-3.5" />
+                      )}
+                      {resendCooldown > 0
+                        ? `Renvoyer (${resendCooldown} s)`
+                        : 'Renvoyer l’e-mail de vérification'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={recheckingAdmin}
+                      onClick={handleRecheckAdmin}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-[#131A24] border border-amber-300 dark:border-amber-700 rounded-lg hover:bg-amber-100/60 dark:hover:bg-amber-900/40 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                    >
+                      <RefreshCw className={`w-3.5 h-3.5 ${recheckingAdmin ? 'animate-spin' : ''}`} />
+                      Revérifier
+                    </button>
+                  </div>
+                </div>
+
+                {verificationFeedback && (
+                  <div
+                    className={`flex items-start gap-2 px-3 py-2 rounded-lg text-xs border ${
+                      verificationFeedback.type === 'success'
+                        ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
+                        : verificationFeedback.type === 'error'
+                          ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200'
+                          : 'border-amber-300/80 dark:border-amber-700 bg-white/80 dark:bg-[#131A24] text-amber-900 dark:text-amber-100'
+                    }`}
+                  >
+                    {verificationFeedback.type === 'success' ? (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 mt-0.5 text-emerald-700 dark:text-emerald-400" />
+                    ) : (
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                    )}
+                    <span>{verificationFeedback.text}</span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {adminDiag && (adminDiag.matchesAdminEmail || adminDiag.claimMatchesAdminEmail || isAdmin) && (
+              <AdminDiagnosticPanel
+                diag={adminDiag}
+                activeView={view}
+                rechecking={recheckingAdmin}
+                onRecheck={handleRecheckAdmin}
+              />
             )}
 
             {view === 'dashboard' && (

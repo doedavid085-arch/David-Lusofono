@@ -48,19 +48,110 @@ export function checkIsAdminUser(
   return Boolean(normalized && normalized === ADMIN_EMAIL.trim().toLowerCase() && emailVerified === true);
 }
 
-export async function checkAdminDocExists(uid: string): Promise<boolean> {
+export interface AdminDocDiagnostic {
+  path: string;
+  exists: boolean;
+  source: 'server' | 'cache' | 'error';
+  uidFieldMatches: boolean | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  serverErrorCode: string | null;
+  serverErrorMessage: string | null;
+}
+
+export interface AdminListDiagnostic {
+  ok: boolean;
+  sampleCount: number | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+}
+
+function extractSafeFirebaseError(error: unknown): { code: string; message: string } {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code: unknown }).code)
+      : 'unknown';
+  const rawMessage = error instanceof Error ? error.message : String(error);
+  return {
+    code,
+    message: rawMessage.replace(/\s+/g, ' ').trim().slice(0, 220),
+  };
+}
+
+export async function inspectAdminDoc(uid: string): Promise<AdminDocDiagnostic> {
+  const path = `admins/${uid}`;
   const ref = doc(db, 'admins', uid);
   try {
     const serverSnap = await getDocFromServer(ref);
-    return serverSnap.exists();
-  } catch {
+    const data = serverSnap.exists() ? (serverSnap.data() as DocumentData) : null;
+    const uidFieldMatches =
+      data && typeof data.uid === 'string' ? data.uid === uid : null;
+    return {
+      path,
+      exists: serverSnap.exists(),
+      source: 'server',
+      uidFieldMatches,
+      errorCode: null,
+      errorMessage: null,
+      serverErrorCode: null,
+      serverErrorMessage: null,
+    };
+  } catch (serverErr) {
+    const sErr = extractSafeFirebaseError(serverErr);
     try {
       const cacheSnap = await getDoc(ref);
-      return cacheSnap.exists();
-    } catch {
-      return false;
+      const data = cacheSnap.exists() ? (cacheSnap.data() as DocumentData) : null;
+      const uidFieldMatches =
+        data && typeof data.uid === 'string' ? data.uid === uid : null;
+      return {
+        path,
+        exists: cacheSnap.exists(),
+        source: 'cache',
+        uidFieldMatches,
+        errorCode: null,
+        errorMessage: null,
+        serverErrorCode: sErr.code,
+        serverErrorMessage: sErr.message,
+      };
+    } catch (cacheErr) {
+      const cErr = extractSafeFirebaseError(cacheErr);
+      return {
+        path,
+        exists: false,
+        source: 'error',
+        uidFieldMatches: null,
+        errorCode: cErr.code,
+        errorMessage: cErr.message,
+        serverErrorCode: sErr.code,
+        serverErrorMessage: sErr.message,
+      };
     }
   }
+}
+
+export async function testAdminsListRead(): Promise<AdminListDiagnostic> {
+  try {
+    const snap = await getDocs(query(collection(db, 'admins'), limit(1)));
+    return {
+      ok: true,
+      sampleCount: snap.size,
+      errorCode: null,
+      errorMessage: null,
+    };
+  } catch (err) {
+    const safe = extractSafeFirebaseError(err);
+    return {
+      ok: false,
+      sampleCount: null,
+      errorCode: safe.code,
+      errorMessage: safe.message,
+    };
+  }
+}
+
+export async function checkAdminDocExists(uid: string): Promise<boolean> {
+  const result = await inspectAdminDoc(uid);
+  return result.exists;
 }
 
 export async function ensureUserProfile(
