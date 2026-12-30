@@ -943,6 +943,7 @@ export default function App() {
                 modules={modules}
                 lessons={lessons}
                 exercises={exercises}
+                mediaAssets={mediaAssets}
                 progress={progress}
                 preferredVariant={preferredVariant}
                 initialLevel={courseFilterLevel}

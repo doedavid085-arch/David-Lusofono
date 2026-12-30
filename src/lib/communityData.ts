@@ -65,26 +65,79 @@ export async function loadMediaAssets(isAdmin: boolean): Promise<MediaAsset[]> {
 
 export const MAX_UPLOAD_BYTES = 200 * 1024 * 1024; // 200 Mo (matching storage.rules)
 
+const EXTENSION_MIME_MAP: Record<string, string> = {
+  mp4: 'video/mp4',
+  m4v: 'video/mp4',
+  mov: 'video/quicktime',
+  webm: 'video/webm',
+  ogv: 'video/ogg',
+  '3gp': 'video/3gpp',
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  wav: 'audio/wav',
+  ogg: 'audio/ogg',
+  aac: 'audio/aac',
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  pdf: 'application/pdf',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  ppt: 'application/vnd.ms-powerpoint',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+};
+
+export function inferMimeType(file: File): string {
+  if (file.type && file.type.trim() && file.type !== 'application/octet-stream') {
+    return file.type.trim();
+  }
+  const ext = file.name.toLowerCase().split('.').pop() || '';
+  return EXTENSION_MIME_MAP[ext] || file.type || 'application/octet-stream';
+}
+
 export function mapStorageErrorMessage(err: unknown): string {
   const code =
     err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+  const serverResponse =
+    err &&
+    typeof err === 'object' &&
+    'customData' in err &&
+    (err as { customData?: { serverResponse?: unknown } }).customData?.serverResponse
+      ? String((err as { customData?: { serverResponse?: unknown } }).customData?.serverResponse)
+      : '';
+
   switch (code) {
     case 'storage/unauthorized':
       return 'Accès refusé par Firebase Storage. Vérifiez que vous êtes connecté avec doedavid456@gmail.com (e-mail vérifié) et que storage.rules est bien publié.';
     case 'storage/unauthenticated':
       return 'Vous devez être connecté pour importer un fichier.';
     case 'storage/bucket-not-found':
-      return 'Firebase Storage n’est pas encore activé pour ce projet (cliquez sur « Commencer » dans la section Storage de la console Firebase).';
+      return 'Firebase Storage n’est pas activé sur ce projet. Utilisez l’onglet « Lien externe (YouTube / Vimeo) » gratuitement en attendant.';
     case 'storage/quota-exceeded':
-      return 'Quota de stockage Firebase dépassé. Vérifiez votre forfait Firebase.';
+      return 'Quota de stockage Firebase dépassé. Utilisez YouTube (non répertorié) ou Vimeo en alternative gratuite.';
     case 'storage/canceled':
       return 'Importation annulée.';
     case 'storage/retry-limit-exceeded':
       return 'Délai réseau dépassé. Vérifiez votre connexion Internet et réessayez.';
+    case 'storage/unknown': {
+      const lowerResp = serverResponse.toLowerCase();
+      if (lowerResp.includes('402') || lowerResp.includes('billing') || lowerResp.includes('blaze')) {
+        return 'Firebase Storage requiert le forfait payant Blaze. Utilisez le mode gratuit « YouTube non répertorié / Vimeo » pour intégrer vos vidéos dans les cours.';
+      }
+      if (lowerResp.includes('404') || lowerResp.includes('not found')) {
+        return 'Le bucket Firebase Storage est introuvable ou non activé. Utilisez le mode gratuit « YouTube non répertorié / Vimeo » en attendant.';
+      }
+      if (lowerResp.includes('403') || lowerResp.includes('permission')) {
+        return 'Autorisation refusée par Firebase Storage. Utilisez le mode « YouTube non répertorié / Vimeo » en attendant ou vérifiez storage.rules.';
+      }
+      return 'L’import direct vers Firebase Storage n’est pas disponible actuellement (Firebase Storage exige le forfait Blaze ou l’activation du bucket). Utilisez le mode « YouTube / Vimeo » pour ajouter vos vidéos gratuitement.';
+    }
     default:
       return err instanceof Error && err.message
         ? `Échec de l’import : ${err.message}`
-        : 'Échec de l’import vers Firebase Storage. Vérifiez que Storage est activé et que storage.rules est publié.';
+        : 'Échec de l’import vers Firebase Storage. Utilisez le mode « YouTube / Vimeo » en attendant.';
   }
 }
 
@@ -102,6 +155,7 @@ export function uploadFileToStorage(
     );
   }
 
+  const resolvedMime = inferMimeType(file);
   const safeFolder = folder.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 40) || 'general';
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
   const storagePath = `media/${safeFolder}/${Date.now()}_${safeName}`;
@@ -109,7 +163,7 @@ export function uploadFileToStorage(
 
   return new Promise((resolve, reject) => {
     const task = uploadBytesResumable(ref, file, {
-      contentType: file.type || 'application/octet-stream',
+      contentType: resolvedMime,
     });
 
     task.on(
@@ -126,7 +180,7 @@ export function uploadFileToStorage(
           resolve({
             storagePath,
             downloadUrl,
-            mimeType: file.type || 'application/octet-stream',
+            mimeType: resolvedMime,
             sizeBytes: file.size,
           });
         } catch (err) {

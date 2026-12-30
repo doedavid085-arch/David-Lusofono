@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Eye, EyeOff, Edit3, FolderPlus, Paperclip } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, Edit3, FolderPlus, Paperclip, Film } from 'lucide-react';
 import {
   CEFR_LEVELS,
   type AttachmentItem,
@@ -20,7 +20,8 @@ import {
   adminSaveLesson,
   adminSaveModule,
 } from '../../lib/dataService';
-import { isValidHttpsUrl } from '../../lib/videoUtils';
+import { adminDeleteMediaAsset, adminSaveMediaAsset } from '../../lib/communityData';
+import { getVideoSourceInfo, isValidHttpsUrl } from '../../lib/videoUtils';
 import { VideoInputField } from './VideoInputField';
 
 interface AdminCoursesTabProps {
@@ -62,6 +63,19 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
   const [courseVariant, setCourseVariant] = useState<ContentVariant>('BOTH');
   const [courseOrder, setCourseOrder] = useState(1);
   const [coursePublished, setCoursePublished] = useState(true);
+  const [courseVideoUrl, setCourseVideoUrl] = useState('');
+  const [courseVideoThumbUrl, setCourseVideoThumbUrl] = useState('');
+  const [courseVideoMediaId, setCourseVideoMediaId] = useState<string | undefined>();
+
+  const findCourseIntroMedia = (cId: string) =>
+    mediaAssets.find(
+      (m) =>
+        m.linkedCourseId === cId &&
+        !m.linkedModuleId &&
+        !m.linkedLessonId &&
+        !m.linkedExerciseId &&
+        (m.folder === 'presentation-cours' || m.kind === 'video'),
+    );
 
   // Module state
   const [modCourseId, setModCourseId] = useState('');
@@ -119,9 +133,13 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
   const submitCourse = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!courseTitle.trim()) return;
+    if (!isValidHttpsUrl(courseVideoUrl) || !isValidHttpsUrl(courseVideoThumbUrl)) {
+      notify('err', 'Les liens vidéo et miniature doivent commencer par https://.');
+      return;
+    }
     setBusy(true);
     try {
-      await adminSaveCourse(adminUid, {
+      const savedCourseId = await adminSaveCourse(adminUid, {
         id: courseId,
         title: courseTitle,
         description: courseDesc,
@@ -131,10 +149,46 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
         order: Number(courseOrder) || 1,
         published: coursePublished,
       });
+
+      const trimmedVideo = courseVideoUrl.trim();
+      if (trimmedVideo) {
+        const info = getVideoSourceInfo(trimmedVideo);
+        const existingIntro = courseVideoMediaId
+          ? mediaAssets.find((m) => m.id === courseVideoMediaId)
+          : undefined;
+        await adminSaveMediaAsset(adminUid, {
+          id: existingIntro?.id,
+          title: `Présentation · ${courseTitle.trim()}`.slice(0, 140),
+          description: courseDesc.trim().slice(0, 500),
+          thumbnailUrl: courseVideoThumbUrl.trim() || info.autoThumbnailUrl || '',
+          kind: 'video',
+          folder: 'presentation-cours',
+          mimeType: existingIntro?.mimeType,
+          sizeBytes: existingIntro?.sizeBytes,
+          storagePath: existingIntro?.storagePath,
+          url: trimmedVideo,
+          level: courseLevel,
+          variant: courseVariant,
+          linkedCourseId: savedCourseId,
+          linkedModuleId: '',
+          linkedLessonId: '',
+          linkedExerciseId: '',
+          published: coursePublished,
+        });
+      } else if (courseVideoMediaId) {
+        const existingIntro = mediaAssets.find((m) => m.id === courseVideoMediaId);
+        if (existingIntro && existingIntro.folder === 'presentation-cours') {
+          await adminDeleteMediaAsset(existingIntro);
+        }
+      }
+
       await onRefresh();
       setCourseId(undefined);
       setCourseTitle('');
       setCourseDesc('');
+      setCourseVideoUrl('');
+      setCourseVideoThumbUrl('');
+      setCourseVideoMediaId(undefined);
       notify('ok', courseId ? 'Cours mis à jour.' : 'Cours créé dans Firestore.');
     } catch {
       notify('err', 'Erreur lors de l’enregistrement du cours.');
@@ -415,6 +469,21 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
                 className="px-2.5 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
               />
             </div>
+            <VideoInputField
+              adminUid={adminUid}
+              label="Vidéo de présentation du cours (optionnel)"
+              folder="presentation-cours"
+              level={courseLevel}
+              variant={courseVariant}
+              linkedCourseId={courseId}
+              videoUrl={courseVideoUrl}
+              thumbnailUrl={courseVideoThumbUrl}
+              mediaAssets={mediaAssets}
+              onChangeVideoUrl={setCourseVideoUrl}
+              onChangeThumbnailUrl={setCourseVideoThumbUrl}
+              onMediaCreated={onRefresh}
+              notify={notify}
+            />
             <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
               <input
                 type="checkbox"
@@ -439,6 +508,9 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
                     setCourseId(undefined);
                     setCourseTitle('');
                     setCourseDesc('');
+                    setCourseVideoUrl('');
+                    setCourseVideoThumbUrl('');
+                    setCourseVideoMediaId(undefined);
                   }}
                   className="text-xs text-slate-500 hover:underline cursor-pointer"
                 >
@@ -451,10 +523,19 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
           <div className="lg:col-span-7 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl divide-y divide-slate-200 dark:divide-slate-800 h-fit">
             {courses.map((c) => {
               const cat = categories.find((x) => x.id === c.categoryId);
+              const introMedia = findCourseIntroMedia(c.id);
               return (
                 <div key={c.id} className="p-4 flex items-center justify-between gap-4">
                   <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{c.title}</p>
+                    <p className="text-sm font-medium truncate flex items-center gap-1.5">
+                      <span className="truncate">{c.title}</span>
+                      {introMedia && (
+                        <Film
+                          className="w-3.5 h-3.5 text-[#1B4D89] dark:text-[#60A5FA] shrink-0"
+                          aria-label="Vidéo de présentation associée"
+                        />
+                      )}
+                    </p>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {c.level} · {c.variant}
                       {cat ? ` · ${cat.name}` : ''} · {c.published ? 'Publié' : 'Brouillon'}
@@ -490,6 +571,9 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
                           setCourseVariant(c.variant);
                           setCourseOrder(c.order);
                           setCoursePublished(c.published);
+                          setCourseVideoUrl(introMedia?.url || '');
+                          setCourseVideoThumbUrl(introMedia?.thumbnailUrl || '');
+                          setCourseVideoMediaId(introMedia?.id);
                         }}
                         className="p-2 text-slate-500 hover:text-[#1B4D89] cursor-pointer"
                       >

@@ -13,6 +13,9 @@ import {
   Edit3,
   X,
   Loader2,
+  CheckCircle2,
+  AlertCircle,
+  Sparkles,
 } from 'lucide-react';
 import {
   CEFR_LEVELS,
@@ -32,7 +35,7 @@ import {
   detectMediaKind,
   uploadFileToStorage,
 } from '../../lib/communityData';
-import { formatBytes, isValidHttpsUrl } from '../../lib/videoUtils';
+import { formatBytes, getVideoSourceInfo, isValidHttpsUrl } from '../../lib/videoUtils';
 import { VideoPlayer } from '../VideoPlayer';
 
 interface AdminMediaTabProps {
@@ -93,6 +96,9 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
   const [linkCourseId, setLinkCourseId] = useState('');
   const [linkLessonId, setLinkLessonId] = useState('');
   const [linkExerciseId, setLinkExerciseId] = useState('');
+  const [linkPublished, setLinkPublished] = useState(true);
+
+  const linkSourceInfo = useMemo(() => getVideoSourceInfo(linkUrl), [linkUrl]);
 
   // Edit modal state
   const [editSaving, setEditSaving] = useState(false);
@@ -179,20 +185,24 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
       return;
     }
     try {
+      const effectiveThumb =
+        linkThumbUrl.trim() || linkSourceInfo.autoThumbnailUrl || '';
+      const isCoursePresentation =
+        Boolean(linkCourseId) && !linkLessonId && !linkExerciseId && linkKind === 'video';
       await adminSaveMediaAsset(adminUid, {
         title: linkTitle,
         description: linkDesc,
         pedagogicalNote: linkNote,
-        thumbnailUrl: linkThumbUrl,
+        thumbnailUrl: effectiveThumb,
         kind: linkKind,
-        folder: 'liens',
+        folder: isCoursePresentation ? 'presentation-cours' : 'liens',
         url: linkUrl,
         level: linkLevel,
         variant: linkVariant,
         linkedCourseId: linkCourseId,
         linkedLessonId: linkLessonId,
         linkedExerciseId: linkExerciseId,
-        published: true,
+        published: linkPublished,
       });
       await onRefresh();
       setLinkTitle('');
@@ -203,6 +213,7 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
       setLinkCourseId('');
       setLinkLessonId('');
       setLinkExerciseId('');
+      setLinkPublished(true);
       notify('ok', 'Ressource externe ajoutée à la médiathèque.');
     } catch {
       notify('err', 'Impossible d’enregistrer le lien.');
@@ -278,7 +289,14 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
     const parts: string[] = [];
     if (asset.linkedCourseId) {
       const c = courses.find((x) => x.id === asset.linkedCourseId);
-      if (c) parts.push(`Cours : ${c.title}`);
+      if (c) {
+        const isIntro =
+          !asset.linkedLessonId &&
+          !asset.linkedExerciseId &&
+          !asset.linkedModuleId &&
+          (asset.folder === 'presentation-cours' || asset.kind === 'video');
+        parts.push(isIntro ? `Présentation du cours : ${c.title}` : `Cours : ${c.title}`);
+      }
     }
     if (asset.linkedLessonId) {
       const l = lessons.find((x) => x.id === asset.linkedLessonId);
@@ -294,14 +312,202 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Direct File Upload (Firebase Storage) */}
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-3">
+        {/* PRIMARY: External YouTube (unlisted/public) / Vimeo (private/public) Link */}
+        <form
+          onSubmit={handleAddLink}
+          className="border border-[#1B4D89]/30 dark:border-[#60A5FA]/30 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-3 h-fit"
+        >
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-xl font-semibold">
+                Ajouter une vidéo YouTube / Vimeo
+              </h3>
+              <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-400">
+                Mode actif · Gratuit
+              </span>
+            </div>
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Publiez votre vidéo en mode <strong>Non répertorié</strong> sur YouTube ou Vimeo, puis collez son lien ici pour la lire directement dans DAVID LUSÓFONO.
+            </p>
+          </div>
+          <input
+            type="text"
+            required
+            placeholder="Titre de la vidéo ou ressource"
+            value={linkTitle}
+            onChange={(e) => setLinkTitle(e.target.value)}
+            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          />
+          <div className="space-y-1.5">
+            <input
+              type="url"
+              required
+              placeholder="https://youtu.be/... ou youtube.com/watch?v=... ou vimeo.com/ID/HASH"
+              value={linkUrl}
+              onChange={(e) => setLinkUrl(e.target.value)}
+              className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            />
+            {linkUrl.trim() && (
+              linkSourceInfo.kind === 'invalid' ? (
+                <p className="text-[11px] text-amber-700 dark:text-amber-300 flex items-start gap-1.5">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                  <span>{linkSourceInfo.errorMessage}</span>
+                </p>
+              ) : (
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-400">
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                    Détecté : {linkSourceInfo.label}
+                  </span>
+                  {linkSourceInfo.autoThumbnailUrl && linkThumbUrl.trim() !== linkSourceInfo.autoThumbnailUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setLinkThumbUrl(linkSourceInfo.autoThumbnailUrl!)}
+                      className="inline-flex items-center gap-1 text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      Utiliser miniature YouTube
+                    </button>
+                  )}
+                </div>
+              )
+            )}
+          </div>
+          {linkUrl.trim() && isValidHttpsUrl(linkUrl) && linkSourceInfo.kind !== 'invalid' && linkKind === 'video' && (
+            <VideoPlayer
+              url={linkUrl}
+              thumbnailUrl={linkThumbUrl || linkSourceInfo.autoThumbnailUrl || undefined}
+              title={linkTitle || 'Aperçu'}
+              compact
+            />
+          )}
+          <textarea
+            rows={2}
+            placeholder="Description courte (optionnel)"
+            value={linkDesc}
+            onChange={(e) => setLinkDesc(e.target.value)}
+            className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          />
+          <textarea
+            rows={2}
+            placeholder="Explication pédagogique (optionnel)"
+            value={linkNote}
+            onChange={(e) => setLinkNote(e.target.value)}
+            className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          />
+          <div className="grid grid-cols-3 gap-2">
+            <select
+              value={linkKind}
+              onChange={(e) => setLinkKind(e.target.value as MediaKind)}
+              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            >
+              {Object.entries(MEDIA_KIND_LABELS).map(([k, label]) => (
+                <option key={k} value={k}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <select
+              value={linkLevel}
+              onChange={(e) => setLinkLevel(e.target.value as CEFRLevelOrAll)}
+              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            >
+              <option value="ALL">Tous niveaux</option>
+              {CEFR_LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {l}
+                </option>
+              ))}
+            </select>
+            <select
+              value={linkVariant}
+              onChange={(e) => setLinkVariant(e.target.value as ContentVariant)}
+              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            >
+              <option value="BOTH">PT-PT &amp; PT-BR</option>
+              <option value="PT-PT">PT-PT</option>
+              <option value="PT-BR">PT-BR</option>
+            </select>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <select
+              value={linkCourseId}
+              onChange={(e) => setLinkCourseId(e.target.value)}
+              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            >
+              <option value="">Cours associé (opt.)</option>
+              {courses.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.level} · {c.title}
+                </option>
+              ))}
+            </select>
+            <select
+              value={linkLessonId}
+              onChange={(e) => setLinkLessonId(e.target.value)}
+              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            >
+              <option value="">Leçon associée (opt.)</option>
+              {lessons.map((l) => (
+                <option key={l.id} value={l.id}>
+                  {l.level} · {l.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <select
+            value={linkExerciseId}
+            onChange={(e) => setLinkExerciseId(e.target.value)}
+            className="w-full px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          >
+            <option value="">Exercice associé (optionnel)</option>
+            {exercises.map((ex) => (
+              <option key={ex.id} value={ex.id}>
+                [{ex.level}] {ex.prompt.slice(0, 60)}
+              </option>
+            ))}
+          </select>
+          <input
+            type="url"
+            placeholder={
+              linkSourceInfo.autoThumbnailUrl
+                ? 'Miniature automatique YouTube active (ou URL HTTPS)'
+                : 'URL miniature HTTPS (optionnel)'
+            }
+            value={linkThumbUrl}
+            onChange={(e) => setLinkThumbUrl(e.target.value)}
+            className="w-full px-3 py-1.5 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          />
+          <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+            <input
+              type="checkbox"
+              checked={linkPublished}
+              onChange={(e) => setLinkPublished(e.target.checked)}
+            />
+            Publier immédiatement pour les apprenants
+          </label>
+          <button
+            type="submit"
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer"
+          >
+            <Link2 className="w-4 h-4" />
+            Ajouter à la médiathèque
+          </button>
+        </form>
+
+        {/* SECONDARY (PRESERVED): Direct File Upload (Firebase Storage — requires Blaze) */}
+        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-3 h-fit">
           <div>
-            <h3 className="font-display text-xl font-semibold">
-              Importer depuis téléphone ou ordinateur
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-display text-xl font-semibold">
+                Import direct (activation future)
+              </h3>
+              <span className="text-[11px] font-medium text-amber-700 dark:text-amber-300">
+                Firebase Storage
+              </span>
+            </div>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Vidéos (MP4, MOV, WebM…), PDF, Word, images ou audio · max 200 Mo · Firebase Storage.
+              Conservé pour une activation ultérieure lorsque vous disposerez d’un stockage actif (Firebase Storage requiert actuellement le forfait Blaze). Aucun paiement n’est demandé ici.
             </p>
           </div>
           <input
@@ -463,9 +669,9 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
               </div>
             ) : (
               <>
-                <Upload className="w-5 h-5 text-[#1B4D89] dark:text-[#60A5FA]" />
+                <Upload className="w-5 h-5 text-slate-400" />
                 <span className="text-xs font-medium text-center text-slate-700 dark:text-slate-300">
-                  Choisir une vidéo (MP4, MOV, WebM) ou un fichier pédagogique
+                  Choisir une vidéo (MP4, MOV, WebM) ou un fichier · max 200 Mo
                 </span>
               </>
             )}
@@ -481,135 +687,6 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
             <p className="text-xs text-rose-600 dark:text-rose-400">{uploadError}</p>
           )}
         </div>
-
-        {/* External YouTube / Vimeo / HTTPS Link */}
-        <form
-          onSubmit={handleAddLink}
-          className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-3 h-fit"
-        >
-          <div>
-            <h3 className="font-display text-xl font-semibold">Ajouter un lien externe</h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              YouTube, Vimeo, vidéo MP4 HTTPS, audio ou document hébergé.
-            </p>
-          </div>
-          <input
-            type="text"
-            required
-            placeholder="Titre de la ressource"
-            value={linkTitle}
-            onChange={(e) => setLinkTitle(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-          />
-          <input
-            type="url"
-            required
-            placeholder="https://www.youtube.com/watch?v=... ou Vimeo"
-            value={linkUrl}
-            onChange={(e) => setLinkUrl(e.target.value)}
-            className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-          />
-          <textarea
-            rows={2}
-            placeholder="Description courte (optionnel)"
-            value={linkDesc}
-            onChange={(e) => setLinkDesc(e.target.value)}
-            className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-          />
-          <textarea
-            rows={2}
-            placeholder="Explication pédagogique (optionnel)"
-            value={linkNote}
-            onChange={(e) => setLinkNote(e.target.value)}
-            className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-          />
-          <div className="grid grid-cols-3 gap-2">
-            <select
-              value={linkKind}
-              onChange={(e) => setLinkKind(e.target.value as MediaKind)}
-              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-            >
-              {Object.entries(MEDIA_KIND_LABELS).map(([k, label]) => (
-                <option key={k} value={k}>
-                  {label}
-                </option>
-              ))}
-            </select>
-            <select
-              value={linkLevel}
-              onChange={(e) => setLinkLevel(e.target.value as CEFRLevelOrAll)}
-              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-            >
-              <option value="ALL">Tous niveaux</option>
-              {CEFR_LEVELS.map((l) => (
-                <option key={l} value={l}>
-                  {l}
-                </option>
-              ))}
-            </select>
-            <select
-              value={linkVariant}
-              onChange={(e) => setLinkVariant(e.target.value as ContentVariant)}
-              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-            >
-              <option value="BOTH">PT-PT &amp; PT-BR</option>
-              <option value="PT-PT">PT-PT</option>
-              <option value="PT-BR">PT-BR</option>
-            </select>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <select
-              value={linkCourseId}
-              onChange={(e) => setLinkCourseId(e.target.value)}
-              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-            >
-              <option value="">Cours associé (opt.)</option>
-              {courses.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.level} · {c.title}
-                </option>
-              ))}
-            </select>
-            <select
-              value={linkLessonId}
-              onChange={(e) => setLinkLessonId(e.target.value)}
-              className="px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-            >
-              <option value="">Leçon associée (opt.)</option>
-              {lessons.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.level} · {l.title}
-                </option>
-              ))}
-            </select>
-          </div>
-          <select
-            value={linkExerciseId}
-            onChange={(e) => setLinkExerciseId(e.target.value)}
-            className="w-full px-2 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-          >
-            <option value="">Exercice associé (optionnel)</option>
-            {exercises.map((ex) => (
-              <option key={ex.id} value={ex.id}>
-                [{ex.level}] {ex.prompt.slice(0, 60)}
-              </option>
-            ))}
-          </select>
-          <input
-            type="url"
-            placeholder="URL miniature HTTPS (optionnel)"
-            value={linkThumbUrl}
-            onChange={(e) => setLinkThumbUrl(e.target.value)}
-            className="w-full px-3 py-1.5 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-          />
-          <button
-            type="submit"
-            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer"
-          >
-            <Link2 className="w-4 h-4" />
-            Ajouter à la médiathèque
-          </button>
-        </form>
       </div>
 
       {/* Filters & List */}
@@ -677,12 +754,26 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
           ) : (
             filtered.map((asset) => {
               const linked = getLinkedLabel(asset);
+              const srcInfo = getVideoSourceInfo(asset.url);
+              const listThumb =
+                asset.thumbnailUrl && isValidHttpsUrl(asset.thumbnailUrl)
+                  ? asset.thumbnailUrl
+                  : asset.kind === 'video' || asset.kind === 'external_link'
+                    ? srcInfo.autoThumbnailUrl || ''
+                    : '';
+              const sourceTag =
+                (asset.kind === 'video' || asset.kind === 'external_link') &&
+                srcInfo.label &&
+                srcInfo.kind !== 'empty' &&
+                srcInfo.kind !== 'invalid'
+                  ? ` · ${srcInfo.label}`
+                  : '';
               return (
                 <div key={asset.id} className="p-4 flex items-center justify-between gap-4">
                   <div className="flex items-start gap-3 min-w-0">
-                    {asset.thumbnailUrl && isValidHttpsUrl(asset.thumbnailUrl) ? (
+                    {listThumb ? (
                       <img
-                        src={asset.thumbnailUrl}
+                        src={listThumb}
                         alt={asset.title}
                         referrerPolicy="no-referrer"
                         className="w-16 h-10 object-cover rounded-md shrink-0 border border-slate-200 dark:border-slate-700"
@@ -693,7 +784,8 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{asset.title}</p>
                       <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {MEDIA_KIND_LABELS[asset.kind]} · {asset.level} · {asset.variant}
+                        {MEDIA_KIND_LABELS[asset.kind]}
+                        {sourceTag} · {asset.level} · {asset.variant}
                         {asset.sizeBytes ? ` · ${formatBytes(asset.sizeBytes)}` : ''} ·{' '}
                         {asset.published ? 'Publié' : 'Brouillon'}
                       </p>

@@ -10,8 +10,10 @@ import {
   type Exercise,
   type Lesson,
   type LessonProgress,
+  type MediaAsset,
   type VariantChoice,
 } from '../types';
+import { VideoPlayer } from './VideoPlayer';
 
 interface CoursesViewProps {
   categories?: Category[];
@@ -19,6 +21,7 @@ interface CoursesViewProps {
   modules: CourseModule[];
   lessons: Lesson[];
   exercises: Exercise[];
+  mediaAssets?: MediaAsset[];
   progress: LessonProgress[];
   preferredVariant: VariantChoice;
   initialLevel?: CEFRLevel | 'ALL';
@@ -33,6 +36,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   modules,
   lessons,
   exercises,
+  mediaAssets = [],
   progress,
   preferredVariant,
   initialLevel = 'ALL',
@@ -43,6 +47,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   const [selectedLevel, setSelectedLevel] = useState<CEFRLevel | 'ALL'>(initialLevel);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [variantFilter, setVariantFilter] = useState<'MATCH' | 'PT-PT' | 'PT-BR' | 'ALL'>('MATCH');
+  const [openIntroCourseIds, setOpenIntroCourseIds] = useState<Record<string, boolean>>({});
 
   React.useEffect(() => {
     setSelectedLevel(initialLevel);
@@ -186,28 +191,64 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             const courseLessons = lessons
               .filter((l) => l.courseId === course.id && l.published && matchesVariant(l.variant))
               .sort((a, b) => a.order - b.order);
+            const introVideo = mediaAssets.find(
+              (m) =>
+                m.published &&
+                m.linkedCourseId === course.id &&
+                !m.linkedModuleId &&
+                !m.linkedLessonId &&
+                !m.linkedExerciseId &&
+                (m.folder === 'presentation-cours' || m.kind === 'video'),
+            );
+            const introOpen = Boolean(openIntroCourseIds[course.id]);
 
             return (
               <section
                 key={course.id}
                 className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl overflow-hidden"
               >
-                <div className="p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-                  <div className="space-y-1.5 max-w-2xl">
-                    <p className="text-xs font-mono text-[#1B4D89] dark:text-[#60A5FA]">
-                      {course.level} · {CEFR_LABELS[course.level].name} ·{' '}
-                      {course.variant === 'BOTH' ? 'PT-PT / PT-BR' : course.variant}
-                    </p>
-                    <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-slate-50">
-                      {course.title}
-                    </h2>
-                    <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                      {course.description}
-                    </p>
+                <div className="p-6 border-b border-slate-200 dark:border-slate-800 space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+                    <div className="space-y-1.5 max-w-2xl">
+                      <p className="text-xs font-mono text-[#1B4D89] dark:text-[#60A5FA]">
+                        {course.level} · {CEFR_LABELS[course.level].name} ·{' '}
+                        {course.variant === 'BOTH' ? 'PT-PT / PT-BR' : course.variant}
+                      </p>
+                      <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-slate-50">
+                        {course.title}
+                      </h2>
+                      <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                        {course.description}
+                      </p>
+                    </div>
+                    <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
+                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                        {courseLessons.length} {courseLessons.length > 1 ? 'leçons' : 'leçon'}
+                      </p>
+                      {introVideo && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setOpenIntroCourseIds((prev) => ({
+                              ...prev,
+                              [course.id]: !prev[course.id],
+                            }))
+                          }
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#1B4D89]/40 text-[#1B4D89] dark:text-[#60A5FA] bg-[#F0F5FB]/60 dark:bg-[#1B4D89]/20 hover:bg-[#F0F5FB] dark:hover:bg-[#1B4D89]/30 whitespace-nowrap cursor-pointer"
+                        >
+                          <Video className="w-3.5 h-3.5" />
+                          {introOpen ? 'Masquer la présentation' : 'Vidéo de présentation'}
+                        </button>
+                      )}
+                    </div>
                   </div>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums shrink-0">
-                    {courseLessons.length} {courseLessons.length > 1 ? 'leçons' : 'leçon'}
-                  </p>
+                  {introVideo && introOpen && (
+                    <VideoPlayer
+                      url={introVideo.url}
+                      thumbnailUrl={introVideo.thumbnailUrl}
+                      title={introVideo.title || `Présentation · ${course.title}`}
+                    />
+                  )}
                 </div>
 
                 {courseLessons.length === 0 ? (

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { ExternalLink } from 'lucide-react';
-import { getSafeVideoEmbedUrl, isDirectVideoUrl, isValidHttpsUrl } from '../lib/videoUtils';
+import { getVideoSourceInfo, isValidHttpsUrl } from '../lib/videoUtils';
 
 interface VideoPlayerProps {
   url: string;
@@ -11,9 +11,9 @@ interface VideoPlayerProps {
 }
 
 /**
- * Plays uploaded Firebase Storage videos (MP4/MOV/WebM/etc.) natively in-app
- * or embeds YouTube/Vimeo via a safe HTTPS iframe. Never redirects learners out
- * unless the URL format cannot be embedded in a browser.
+ * Embeds YouTube (public/unlisted) and Vimeo (public/unlisted with privacy hash)
+ * directly in-app via a safe HTTPS iframe, or plays direct MP4/MOV/WebM videos
+ * natively. Never redirects learners away unless the URL cannot be embedded.
  */
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   url,
@@ -28,15 +28,16 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
     return trimmed;
   }, [url]);
 
-  const embedUrl = useMemo(() => (safeUrl ? getSafeVideoEmbedUrl(safeUrl) : null), [safeUrl]);
-  const isDirect = useMemo(() => (safeUrl ? isDirectVideoUrl(safeUrl) : false), [safeUrl]);
+  const sourceInfo = useMemo(() => getVideoSourceInfo(safeUrl), [safeUrl]);
 
   if (!safeUrl) return null;
 
   const safePoster =
-    thumbnailUrl && isValidHttpsUrl(thumbnailUrl) ? thumbnailUrl.trim() : undefined;
+    thumbnailUrl && isValidHttpsUrl(thumbnailUrl)
+      ? thumbnailUrl.trim()
+      : sourceInfo.autoThumbnailUrl || undefined;
 
-  if (embedUrl) {
+  if (sourceInfo.embedUrl) {
     return (
       <div
         className={`rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black aspect-video ${
@@ -44,17 +45,19 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
         } ${className}`}
       >
         <iframe
-          src={embedUrl}
+          src={sourceInfo.embedUrl}
           title={title}
-          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+          loading="lazy"
+          referrerPolicy="strict-origin-when-cross-origin"
+          allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
           allowFullScreen
-          className="w-full h-full"
+          className="w-full h-full border-0"
         />
       </div>
     );
   }
 
-  if (isDirect) {
+  if (sourceInfo.kind === 'direct') {
     return (
       <div
         className={`rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black ${
