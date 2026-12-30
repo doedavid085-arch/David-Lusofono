@@ -1,0 +1,33 @@
+{
+  "id": "/",
+  "name": "DAVID LUSÓFONO — Cours de portugais",
+  "short_name": "Lusófono",
+  "description": "Plateforme d'apprentissage du portugais européen (PT-PT) et brésilien (PT-BR) avec cours en direct et rappels.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#1B4D89",
+  "background_color": "#FAFBFD",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

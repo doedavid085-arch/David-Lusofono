@@ -17,6 +17,7 @@ import {
   RefreshCw,
   Mail,
   CheckCircle2,
+  Video,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
@@ -32,6 +33,14 @@ import {
   type AdminDiagnosticState,
 } from './components/AdminDiagnosticPanel';
 import { SupportView } from './components/SupportView';
+import { LiveClassInviteBanner } from './components/LiveClassInviteBanner';
+import { LiveClassRoomView } from './components/LiveClassRoomView';
+import { LiveClassesLearnerView } from './components/LiveClassesLearnerView';
+import {
+  isSessionActiveNow,
+  joinLiveSessionOnWorker,
+  subscribeLiveSessions,
+} from './lib/liveClassesData';
 import {
   auth,
   getIdTokenResult,
@@ -83,6 +92,7 @@ import {
   type ExerciseResult,
   type Lesson,
   type LessonProgress,
+  type LiveSession,
   type MediaAsset,
   type Poll,
   type PollVote,
@@ -96,6 +106,8 @@ type AppView =
   | 'dashboard'
   | 'courses'
   | 'lesson'
+  | 'live'
+  | 'live-room'
   | 'challenges'
   | 'polls'
   | 'admin'
@@ -168,6 +180,17 @@ export default function App() {
   const [activeLesson, setActiveLesson] = useState<Lesson | null>(null);
   const [courseFilterLevel, setCourseFilterLevel] = useState<CEFRLevel | 'ALL'>('ALL');
   const [localVariant, setLocalVariant] = useState<VariantChoice>('PT-PT');
+
+  const [liveSessions, setLiveSessions] = useState<LiveSession[]>([]);
+  const [dismissedLiveIds, setDismissedLiveIds] = useState<string[]>([]);
+  const [joiningLiveId, setJoiningLiveId] = useState<string | null>(null);
+  const [liveJoinError, setLiveJoinError] = useState('');
+  const [activeLiveRoom, setActiveLiveRoom] = useState<{
+    session: LiveSession;
+    roomUrl: string;
+    token: string;
+    expiresAtMs: number;
+  } | null>(null);
 
   const isAuthenticated = Boolean(firebaseUser && profile);
   const preferredVariant: VariantChoice = profile?.preferredVariant ?? localVariant;
@@ -632,6 +655,95 @@ export default function App() {
     }
   }, [authReady, firebaseUser, isAdmin, refreshContent, refreshLearnerData]);
 
+  // Real-time subscription to live sessions for signed-in learners & admin
+  useEffect(() => {
+    if (!authReady || !firebaseUser) {
+      setLiveSessions([]);
+      return;
+    }
+    const unsub = subscribeLiveSessions(
+      isAdmin,
+      (sessions) => setLiveSessions(sessions),
+      () => {
+        // Non-blocking before rules are published
+        setLiveSessions([]);
+      },
+    );
+    return () => unsub();
+  }, [authReady, firebaseUser, isAdmin]);
+
+  // Deep link from Web Push notifications (?view=live)
+  useEffect(() => {
+    if (!authReady || !firebaseUser || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('view') === 'live') {
+      setView('live');
+      params.delete('view');
+      params.delete('session');
+      const nextSearch = params.toString();
+      const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+      window.history.replaceState({}, '', nextUrl);
+    }
+  }, [authReady, firebaseUser]);
+
+  const activeLiveSessions = useMemo(
+    () => liveSessions.filter((s) => isSessionActiveNow(s)),
+    [liveSessions],
+  );
+
+  const pendingInviteSession = useMemo(
+    () =>
+      !activeLiveRoom
+        ? activeLiveSessions.find((s) => !dismissedLiveIds.includes(s.id)) || null
+        : null,
+    [activeLiveSessions, dismissedLiveIds, activeLiveRoom],
+  );
+
+  const currentLiveRoomSession = useMemo(() => {
+    if (!activeLiveRoom) return null;
+    return liveSessions.find((s) => s.id === activeLiveRoom.session.id) || activeLiveRoom.session;
+  }, [activeLiveRoom, liveSessions]);
+
+  const handleExitLiveRoom = useCallback(() => {
+    setActiveLiveRoom(null);
+    setView('live');
+  }, []);
+
+  const handleJoinLiveSession = useCallback(
+    async (session: LiveSession) => {
+      if (!firebaseUser) {
+        openAuth('login');
+        return;
+      }
+      setJoiningLiveId(session.id);
+      setLiveJoinError('');
+      try {
+        const creds = await joinLiveSessionOnWorker({
+          sessionId: session.id,
+          displayName: profile?.displayName || firebaseUser.displayName || 'Apprenant',
+        });
+        setActiveLiveRoom({
+          session,
+          roomUrl: creds.roomUrl,
+          token: creds.token,
+          expiresAtMs: creds.expiresAtMs,
+        });
+        setView('live-room');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } catch (err) {
+        setLiveJoinError(
+          err instanceof Error
+            ? err.message
+            : 'Impossible de rejoindre ce cours en direct.',
+        );
+        setView('live');
+      } finally {
+        setJoiningLiveId(null);
+      }
+    },
+    [firebaseUser, profile?.displayName],
+  );
+
   const activeChallenge = useMemo(() => {
     const today = formatDateKey();
     const publishedPastOrToday = challenges
@@ -707,6 +819,7 @@ export default function App() {
   const navItems = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
     { id: 'courses', label: 'Mes cours', icon: BookOpen },
+    { id: 'live', label: 'Cours en direct', icon: Video, badge: activeLiveSessions.length > 0 },
     { id: 'challenges', label: 'Défi quotidien', icon: Flame },
     { id: 'polls', label: 'Sondages', icon: BarChart2 },
     { id: 'support', label: 'Besoin d’aide ?', icon: MessageCircle },
@@ -806,7 +919,13 @@ export default function App() {
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
-                    {item.label}
+                    <span className="flex-1 text-left">{item.label}</span>
+                    {'badge' in item && item.badge && (
+                      <span
+                        className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
+                        aria-label="Cours en direct actif"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -902,10 +1021,18 @@ export default function App() {
                       setView(item.id as AppView);
                       setMobileMenuOpen(false);
                     }}
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
                   >
-                    <Icon className="w-4 h-4" />
-                    {item.label}
+                    <span className="flex items-center gap-3">
+                      <Icon className="w-4 h-4" />
+                      {item.label}
+                    </span>
+                    {'badge' in item && item.badge && (
+                      <span
+                        className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
+                        aria-label="Cours en direct"
+                      />
+                    )}
                   </button>
                 );
               })}
@@ -1060,6 +1187,16 @@ export default function App() {
               />
             )}
 
+            {isAuthenticated && view !== 'live-room' && pendingInviteSession && (
+              <LiveClassInviteBanner
+                session={pendingInviteSession}
+                onAccept={(s) => void handleJoinLiveSession(s)}
+                onDecline={(id) =>
+                  setDismissedLiveIds((prev) => (prev.includes(id) ? prev : [...prev, id]))
+                }
+              />
+            )}
+
             {view === 'dashboard' && (
               <DashboardView
                 profile={profile}
@@ -1165,9 +1302,35 @@ export default function App() {
               />
             )}
 
+            {view === 'live' && (
+              <LiveClassesLearnerView
+                sessions={liveSessions}
+                isAuthenticated={isAuthenticated}
+                joiningSessionId={joiningLiveId}
+                joinError={liveJoinError}
+                onJoinSession={(s) => void handleJoinLiveSession(s)}
+                onOpenAuth={openAuth}
+              />
+            )}
+
+            {view === 'live-room' && activeLiveRoom && currentLiveRoomSession && firebaseUser && (
+              <LiveClassRoomView
+                session={currentLiveRoomSession}
+                roomUrl={activeLiveRoom.roomUrl}
+                token={activeLiveRoom.token}
+                expiresAtMs={activeLiveRoom.expiresAtMs}
+                isAdmin={isAdmin}
+                userUid={firebaseUser.uid}
+                userName={profile?.displayName || firebaseUser.displayName || 'Apprenant'}
+                onLeave={handleExitLiveRoom}
+                onSessionEnded={handleExitLiveRoom}
+              />
+            )}
+
             {view === 'admin' && isAdmin && firebaseUser && (
               <AdminView
                 adminUid={firebaseUser.uid}
+                adminName={profile?.displayName || firebaseUser.displayName || 'David'}
                 categories={categories}
                 courses={courses}
                 modules={modules}
@@ -1178,8 +1341,20 @@ export default function App() {
                 polls={polls}
                 pollVotes={pollVotes}
                 announcements={announcements}
+                liveSessions={liveSessions}
                 hasDatabaseContent={hasDatabaseContent}
                 onRefresh={() => refreshContent(true)}
+                onEnterLiveRoom={(session, creds) => {
+                  setActiveLiveRoom({
+                    session,
+                    roomUrl: creds.roomUrl,
+                    token: creds.token,
+                    expiresAtMs: creds.expiresAtMs,
+                  });
+                  setView('live-room');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+                onJoinExistingLive={(session) => void handleJoinLiveSession(session)}
               />
             )}
 

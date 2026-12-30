@@ -307,6 +307,46 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidLiveSession(data) {
+      return data.keys().hasAll(['title', 'theme', 'description', 'level', 'variant', 'scheduledAt', 'durationMinutes', 'maxParticipants', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'theme', 'description', 'level', 'variant', 'scheduledAt', 'durationMinutes', 'maxParticipants', 'status', 'teacherName', 'roomName', 'roomUrl', 'startedAt', 'expiresAt', 'endedAt', 'reminder30mSent', 'reminderStartSent', 'liveNotified', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.theme is string && data.theme.size() >= 1 && data.theme.size() <= 120
+        && data.description is string && data.description.size() <= 1000
+        && isValidLevelOrAll(data.level)
+        && isValidContentVariant(data.variant)
+        && data.scheduledAt is timestamp
+        && data.durationMinutes is int && data.durationMinutes >= 5 && data.durationMinutes <= 60
+        && data.maxParticipants is int && data.maxParticipants >= 1 && data.maxParticipants <= 15
+        && data.status in ['scheduled', 'live', 'ended', 'cancelled']
+        && (!('teacherName' in data) || (data.teacherName is string && data.teacherName.size() <= 100))
+        && (!('roomName' in data) || (data.roomName is string && data.roomName.size() <= 120 && (data.roomName == '' || data.roomName.matches('^[a-zA-Z0-9_\\-]+$'))))
+        && (!('roomUrl' in data) || isValidOptionalUrl(data.roomUrl))
+        && (!('startedAt' in data) || data.startedAt is timestamp)
+        && (!('expiresAt' in data) || data.expiresAt is timestamp)
+        && (!('endedAt' in data) || data.endedAt is timestamp)
+        && (!('reminder30mSent' in data) || data.reminder30mSent is bool)
+        && (!('reminderStartSent' in data) || data.reminderStartSent is bool)
+        && (!('liveNotified' in data) || data.liveNotified is bool)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLiveParticipant(data, sessionId, userId) {
+      return data.keys().hasAll(['sessionId', 'uid', 'displayName', 'role', 'presence', 'mutedByHost', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['sessionId', 'uid', 'displayName', 'role', 'presence', 'mutedByHost', 'leftAt', 'createdAt', 'updatedAt'])
+        && data.sessionId == sessionId
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
+        && data.role in ['host', 'learner']
+        && data.presence in ['joined', 'left']
+        && data.mutedByHost is bool
+        && (!('leftAt' in data) || data.leftAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
     // ---- Collections ----
 
     match /users/{userId} {
@@ -558,6 +598,77 @@ service cloud.firestore {
         && incoming().userId == request.auth.uid
         && incoming().status == 'open';
       allow update, delete: if isValidId(threadId) && isAdmin();
+    }
+
+    match /liveSessions/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || (isSignedIn() && existing().status in ['scheduled', 'live', 'ended']));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.status in ['scheduled', 'live', 'ended']);
+      allow create: if isValidId(sessionId)
+        && isAdmin()
+        && isValidLiveSession(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().status == 'scheduled'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(sessionId)
+        && isAdmin()
+        && isValidLiveSession(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(sessionId) && isAdmin();
+
+      match /participants/{userId} {
+        allow get: if isValidId(sessionId) && isValidId(userId)
+          && (
+            isAdmin()
+            || isOwner(userId)
+            || (
+              isSignedIn()
+              && exists(/databases/$(database)/documents/liveSessions/$(sessionId))
+              && get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.status == 'live'
+            )
+          );
+        allow list: if isAdmin()
+          || (
+            isSignedIn()
+            && resource.data.sessionId == sessionId
+            && exists(/databases/$(database)/documents/liveSessions/$(sessionId))
+            && get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.status == 'live'
+          );
+        allow create: if isValidId(sessionId) && isValidId(userId)
+          && isSignedIn()
+          && isValidLiveParticipant(incoming(), sessionId, userId)
+          && (isAdmin() || (isOwner(userId) && incoming().role == 'learner' && incoming().mutedByHost == false))
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/liveSessions/$(sessionId))
+          && get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.status == 'live';
+        allow update: if isValidId(sessionId) && isValidId(userId)
+          && isSignedIn()
+          && isValidLiveParticipant(incoming(), sessionId, userId)
+          && incoming().sessionId == existing().sessionId
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            isAdmin() ||
+            (
+              isOwner(userId)
+              && incoming().role == existing().role
+              && incoming().mutedByHost == existing().mutedByHost
+              && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'presence', 'leftAt', 'updatedAt'])
+              && (
+                incoming().presence == 'left'
+                || (
+                  exists(/databases/$(database)/documents/liveSessions/$(sessionId))
+                  && get(/databases/$(database)/documents/liveSessions/$(sessionId)).data.status == 'live'
+                )
+              )
+            )
+          );
+        allow delete: if isValidId(sessionId) && isValidId(userId) && isAdmin();
+      }
     }
   }
 }

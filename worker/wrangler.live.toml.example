@@ -1,0 +1,37 @@
+# Exemple de configuration Cloudflare Worker pour les cours en direct DAVID LUSÓFONO
+# Copiez ce fichier en `wrangler.live.toml` et remplacez `REPLACE_WITH_KV_NAMESPACE_ID`.
+# Ne mettez JAMAIS DAILY_API_KEY ni VAPID_PRIVATE_KEY dans ce fichier !
+# Utilisez `wrangler secret put DAILY_API_KEY --config wrangler.live.toml`.
+
+name = "david-lusofono-live"
+main = "live-classes-worker.ts"
+compatibility_date = "2026-01-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "gen-lang-client-0025903956"
+FIRESTORE_DATABASE_ID = "ai-studio-29d11557-340c-452a-bc2b-2c44414bff26"
+ADMIN_EMAIL = "doedavid456@gmail.com"
+VAPID_SUBJECT = "mailto:doedavid456@gmail.com"
+ALLOWED_ORIGINS = "https://david-lusofono.david-lusofono.workers.dev"
+# Le plafond est verrouillé à 9 000 min/mois maximum dans le code du Worker.
+MONTHLY_MINUTES_CAP = "9000"
+
+# Verrouillage atomique côté serveur via Durable Object SQLite (compatible forfait GRATUIT Cloudflare)
+[[durable_objects.bindings]]
+name = "LIVE_LOCK"
+class_name = "LiveSessionLockDO"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["LiveSessionLockDO"]
+
+# Namespace KV optionnel (conservé comme miroir secondaire uniquement, jamais utilisé comme verrou)
+# Remplacez par l'ID retourné par : npx wrangler kv namespace create LIVE_KV
+[[kv_namespaces]]
+binding = "LIVE_KV"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+# Cron Trigger gratuit : vérifie chaque minute les rappels (-30 min, heure prévue),
+# retente la suppression des salles en attente de nettoyage et ferme toute salle expirée (60 min max).
+[triggers]
+crons = ["* * * * *"]

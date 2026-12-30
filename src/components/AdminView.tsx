@@ -11,6 +11,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
+  Video,
 } from 'lucide-react';
 import type {
   Announcement,
@@ -20,6 +21,7 @@ import type {
   DailyChallenge,
   Exercise,
   Lesson,
+  LiveSession,
   MediaAsset,
   Poll,
   PollVote,
@@ -32,9 +34,11 @@ import { AdminChallengesTab } from './admin/AdminChallengesTab';
 import { AdminPollsTab } from './admin/AdminPollsTab';
 import { AdminAnnouncementsTab } from './admin/AdminAnnouncementsTab';
 import { AdminLearnersTab } from './admin/AdminLearnersTab';
+import { AdminLiveClassesTab } from './admin/AdminLiveClassesTab';
 
 interface AdminViewProps {
   adminUid: string;
+  adminName?: string;
   categories: Category[];
   courses: Course[];
   modules: CourseModule[];
@@ -45,12 +49,19 @@ interface AdminViewProps {
   polls: Poll[];
   pollVotes: PollVote[];
   announcements: Announcement[];
+  liveSessions?: LiveSession[];
   hasDatabaseContent: boolean;
   onRefresh: () => Promise<void>;
+  onEnterLiveRoom?: (
+    session: LiveSession,
+    credentials: { roomUrl: string; token: string; expiresAtMs: number },
+  ) => void;
+  onJoinExistingLive?: (session: LiveSession) => void;
 }
 
 type AdminTab =
   | 'courses'
+  | 'live'
   | 'media'
   | 'exercises'
   | 'challenges'
@@ -60,6 +71,7 @@ type AdminTab =
 
 export const AdminView: React.FC<AdminViewProps> = ({
   adminUid,
+  adminName = 'David',
   categories,
   courses,
   modules,
@@ -70,8 +82,11 @@ export const AdminView: React.FC<AdminViewProps> = ({
   polls,
   pollVotes,
   announcements,
+  liveSessions = [],
   hasDatabaseContent,
   onRefresh,
+  onEnterLiveRoom,
+  onJoinExistingLive,
 }) => {
   const [tab, setTab] = useState<AdminTab>('courses');
   const [busy, setBusy] = useState(false);
@@ -97,6 +112,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
   const tabs: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
     { id: 'courses', label: 'Cours', icon: BookOpen },
+    { id: 'live', label: 'Cours en direct', icon: Video },
     { id: 'media', label: 'Médiathèque', icon: FolderOpen },
     { id: 'exercises', label: 'Exercices', icon: CheckSquare },
     { id: 'challenges', label: 'Défis quotidiens', icon: Calendar },
@@ -184,6 +200,16 @@ export const AdminView: React.FC<AdminViewProps> = ({
           mediaAssets={mediaAssets}
           hasDatabaseContent={hasDatabaseContent}
           onRefresh={onRefresh}
+          notify={notify}
+        />
+      )}
+      {tab === 'live' && (
+        <AdminLiveClassesTab
+          adminUid={adminUid}
+          adminName={adminName}
+          sessions={liveSessions}
+          onEnterRoom={(session, creds) => onEnterLiveRoom?.(session, creds)}
+          onJoinExistingLive={(session) => onJoinExistingLive?.(session)}
           notify={notify}
         />
       )}

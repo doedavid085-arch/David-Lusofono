@@ -346,6 +346,84 @@ export const WHATSAPP_MESSAGE =
   "Bonjour David, je suis apprenant sur DAVID LUSÓFONO et j'aimerais obtenir de l'aide.";
 export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
 
+export type LiveSessionStatus = 'scheduled' | 'live' | 'ended' | 'cancelled';
+
+export interface LiveSession {
+  id: string;
+  title: string;
+  theme: string;
+  description: string;
+  level: CEFRLevelOrAll;
+  variant: ContentVariant;
+  scheduledAt: unknown;
+  durationMinutes: number;
+  maxParticipants: number;
+  status: LiveSessionStatus;
+  teacherName?: string;
+  roomName?: string;
+  roomUrl?: string;
+  startedAt?: unknown;
+  expiresAt?: unknown;
+  endedAt?: unknown;
+  reminder30mSent?: boolean;
+  reminderStartSent?: boolean;
+  liveNotified?: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LiveParticipant {
+  id: string;
+  sessionId: string;
+  uid: string;
+  displayName: string;
+  role: 'host' | 'learner';
+  presence: 'joined' | 'left';
+  mutedByHost: boolean;
+  leftAt?: unknown;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LiveUsageSummary {
+  monthKey: string;
+  usedMinutes: number;
+  ongoingReservedMinutes: number;
+  effectiveUsedMinutes: number;
+  capMinutes: number;
+  remainingMinutes: number;
+  usagePercent: number;
+  alertLevel: 'ok' | 'warn' | 'critical' | 'blocked';
+  blockedForNewSessions: boolean;
+  meetingsCount: number;
+  ongoingMeetingsCount: number;
+  maxParticipantsLimit: number;
+  maxDurationMinutesLimit: number;
+  cloudRecordingEnabled: boolean;
+  pushConfigured: boolean;
+  pushSubscribersCount: number;
+  recentMeetings: {
+    room: string;
+    startedAtMs: number;
+    participantMinutes: number;
+    ongoing: boolean;
+    maxParticipants: number;
+  }[];
+  checkedAtMs: number;
+}
+
+export const LIVE_MONTHLY_CAP_MINUTES = 9000;
+export const LIVE_MAX_PARTICIPANTS = 15;
+export const LIVE_MAX_DURATION_MINUTES = 60;
+
+export const LIVE_SESSION_STATUS_LABELS: Record<LiveSessionStatus, string> = {
+  scheduled: 'Programmé',
+  live: 'En direct',
+  ended: 'Terminé',
+  cancelled: 'Annulé',
+};
+
 export const HERO_IMAGE = '/src/assets/images/hero_lusofono_lisbon_1798615218252.jpg';
 export const RIO_HERO_IMAGE = '/src/assets/images/hero_rio_coast_editorial_1798641408326.jpg';
 export const STUDY_DESK_IMAGE = '/src/assets/images/pedagogy_study_desk_1798641408562.jpg';

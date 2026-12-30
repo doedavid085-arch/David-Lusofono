@@ -214,6 +214,52 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "body", "type", "pinned", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LiveSession": {
+      "title": "LiveSession",
+      "description": "Cours de portugais en direct programmé ou actif (visioconférence Daily.co sans secret côté client).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "theme": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2", "ALL"] },
+        "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
+        "scheduledAt": { "type": "string", "format": "date-time" },
+        "durationMinutes": { "type": "integer" },
+        "maxParticipants": { "type": "integer" },
+        "status": { "type": "string", "enum": ["scheduled", "live", "ended", "cancelled"] },
+        "teacherName": { "type": "string", "maxLength": 100 },
+        "roomName": { "type": "string", "maxLength": 120 },
+        "roomUrl": { "type": "string", "maxLength": 1000 },
+        "startedAt": { "type": "string", "format": "date-time" },
+        "expiresAt": { "type": "string", "format": "date-time" },
+        "endedAt": { "type": "string", "format": "date-time" },
+        "reminder30mSent": { "type": "boolean" },
+        "reminderStartSent": { "type": "boolean" },
+        "liveNotified": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "theme", "description", "level", "variant", "scheduledAt", "durationMinutes", "maxParticipants", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LiveParticipant": {
+      "title": "LiveParticipant",
+      "description": "Présence d'un participant dans une séance en direct (aucune donnée sensible/email stockée).",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string", "maxLength": 128 },
+        "uid": { "type": "string", "maxLength": 128 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "role": { "type": "string", "enum": ["host", "learner"] },
+        "presence": { "type": "string", "enum": ["joined", "left"] },
+        "mutedByHost": { "type": "boolean" },
+        "leftAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "uid", "displayName", "role", "presence", "mutedByHost", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -230,6 +276,8 @@
     "/polls/{pollId}": { "schema": { "$ref": "#/entities/Poll" }, "description": "Sondages." },
     "/pollVotes/{voteId}": { "schema": { "$ref": "#/entities/PollVote" }, "description": "Votes des sondages." },
     "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Annonces et actualités." },
+    "/liveSessions/{sessionId}": { "schema": { "$ref": "#/entities/LiveSession" }, "description": "Cours en direct programmés et sessions actives." },
+    "/liveSessions/{sessionId}/participants/{userId}": { "schema": { "$ref": "#/entities/LiveParticipant" }, "description": "Présence temps réel des participants par séance." },
     "/progress/{progressId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Progression par leçon." },
     "/results/{resultId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Résultats d'évaluations." },
     "/supportThreads/{threadId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Structure réservée à la future messagerie." }
