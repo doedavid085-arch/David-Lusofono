@@ -23,7 +23,12 @@ import {
   type VariantChoice,
 } from '../types';
 import { normalizeAnswer } from '../lib/videoUtils';
+import {
+  extractQuotedPortugueseSegments,
+  stopAllPronunciation,
+} from '../lib/pronunciation';
 import { VideoPlayer } from './VideoPlayer';
+import { AudioPronounceButton } from './AudioPronounceButton';
 
 interface LessonPlayerViewProps {
   lesson: Lesson;
@@ -63,6 +68,31 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
+  const [audioVariant, setAudioVariant] = useState<VariantChoice>(
+    lesson.variant === 'PT-PT' || lesson.variant === 'PT-BR'
+      ? lesson.variant
+      : preferredVariant,
+  );
+
+  useEffect(() => {
+    setAudioVariant(
+      lesson.variant === 'PT-PT' || lesson.variant === 'PT-BR'
+        ? lesson.variant
+        : preferredVariant,
+    );
+    return () => {
+      stopAllPronunciation();
+    };
+  }, [lesson.id, lesson.variant, preferredVariant]);
+
+  const explanationExpressions = useMemo(
+    () => extractQuotedPortugueseSegments(lesson.explanation),
+    [lesson.explanation],
+  );
+  const grammarExpressions = useMemo(
+    () => extractQuotedPortugueseSegments(lesson.grammarRules),
+    [lesson.grammarRules],
+  );
 
   // Enforce up to 10 questions per series rule when applicable
   const lessonExercises = useMemo(
@@ -261,33 +291,61 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
         </div>
       )}
 
-      {/* Tabs */}
-      <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-[#131A24] border border-slate-200 dark:border-slate-800 rounded-lg">
-        {[
-          { id: 'lesson', label: 'Explications', icon: BookOpen },
-          { id: 'grammar', label: 'Grammaire', icon: PenLine },
-          { id: 'vocab', label: `Vocabulaire (${lesson.vocabulary.length})`, icon: List },
-          { id: 'examples', label: `Exemples (${lesson.examples.length})`, icon: MessageSquareQuote },
-          { id: 'exercises', label: `Exercices (${lessonExercises.length})`, icon: CheckCircle2 },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
+      {/* Tabs & Pronunciation Variant Control */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-[#131A24] border border-slate-200 dark:border-slate-800 rounded-lg">
+          {[
+            { id: 'lesson', label: 'Explications', icon: BookOpen },
+            { id: 'grammar', label: 'Grammaire', icon: PenLine },
+            { id: 'vocab', label: `Vocabulaire (${lesson.vocabulary.length})`, icon: List },
+            { id: 'examples', label: `Exemples (${lesson.examples.length})`, icon: MessageSquareQuote },
+            { id: 'exercises', label: `Exercices (${lessonExercises.length})`, icon: CheckCircle2 },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id as typeof activeTab)}
+                className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  active
+                    ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
+                    : 'text-slate-600 dark:text-slate-400'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div
+          className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#131A24] border border-slate-200 dark:border-slate-800 rounded-lg self-start sm:self-auto"
+          role="group"
+          aria-label="Variante de prononciation audio"
+        >
+          <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 px-2 flex items-center gap-1 whitespace-nowrap">
+            <Volume2 className="w-3.5 h-3.5" />
+            Audio
+          </span>
+          {(['PT-PT', 'PT-BR'] as VariantChoice[]).map((v) => (
             <button
-              key={tab.id}
+              key={v}
               type="button"
-              onClick={() => setActiveTab(tab.id as typeof activeTab)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                active
+              onClick={() => setAudioVariant(v)}
+              aria-pressed={audioVariant === v}
+              className={`px-2.5 py-1 text-[11px] font-mono font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                audioVariant === v
                   ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
               }`}
             >
-              <Icon className="w-3.5 h-3.5" />
-              {tab.label}
+              {v}
             </button>
-          );
-        })}
+          ))}
+        </div>
       </div>
 
       {/* Tab Body */}
@@ -298,6 +356,24 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
             <div className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line">
               {lesson.explanation}
             </div>
+            {explanationExpressions.length > 0 && (
+              <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2.5">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Écouter les expressions clés ({audioVariant})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {explanationExpressions.map((expr) => (
+                    <AudioPronounceButton
+                      key={expr}
+                      text={expr}
+                      variant={audioVariant}
+                      size="sm"
+                      label={expr}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-wrap gap-4">
               {lessonExercises.length > 0 ? (
                 <button
@@ -329,39 +405,112 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
             <div className="text-sm sm:text-base text-slate-700 dark:text-slate-300 leading-relaxed whitespace-pre-line bg-[#FAFBFD] dark:bg-[#0F151E] border border-slate-200 dark:border-slate-800 rounded-lg p-5">
               {lesson.grammarRules || 'Aucune règle spécifique renseignée.'}
             </div>
+            {grammarExpressions.length > 0 && (
+              <div className="pt-2 space-y-2.5">
+                <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  Écouter les exemples de grammaire ({audioVariant})
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {grammarExpressions.map((expr) => (
+                    <AudioPronounceButton
+                      key={expr}
+                      text={expr}
+                      variant={audioVariant}
+                      size="sm"
+                      label={expr}
+                    />
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         )}
 
         {activeTab === 'vocab' && (
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
-            {lesson.vocabulary.map((item, i) => (
-              <div key={i} className="py-4 grid grid-cols-1 sm:grid-cols-12 gap-2">
-                <div className="sm:col-span-4 font-semibold">{item.term}</div>
-                <div className="sm:col-span-4 text-sm text-slate-700 dark:text-slate-300">
-                  {item.translation}
+            {lesson.vocabulary.map((item, i) => {
+              const sources = {
+                audioUrl: item.audioUrl,
+                audioUrlPtPt: item.audioUrlPtPt,
+                audioUrlPtBr: item.audioUrlPtBr,
+              };
+              return (
+                <div
+                  key={i}
+                  className="py-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-start"
+                >
+                  <div className="sm:col-span-4 flex items-start justify-between sm:justify-start gap-2.5">
+                    <span className="font-semibold text-slate-900 dark:text-slate-50">
+                      {item.term}
+                    </span>
+                    <AudioPronounceButton
+                      text={item.term}
+                      variant={audioVariant}
+                      sources={sources}
+                      size="icon"
+                      showVariantLabel
+                    />
+                  </div>
+                  <div className="sm:col-span-3 text-sm text-slate-700 dark:text-slate-300">
+                    {item.translation}
+                    {item.note && (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                        {item.note}
+                      </p>
+                    )}
+                  </div>
+                  <div className="sm:col-span-5 text-xs text-slate-600 dark:text-slate-400 italic flex items-start justify-between gap-2">
+                    <span>{item.example}</span>
+                    {item.example && (
+                      <AudioPronounceButton
+                        text={item.example}
+                        variant={audioVariant}
+                        size="icon"
+                      />
+                    )}
+                  </div>
                 </div>
-                <div className="sm:col-span-4 text-xs text-slate-500 italic">{item.example}</div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
         {activeTab === 'examples' && (
           <div className="space-y-4">
-            {lesson.examples.map((ex, i) => (
-              <div
-                key={i}
-                className="p-4 rounded-lg bg-[#FAFBFD] dark:bg-[#0F151E] border border-slate-200 dark:border-slate-800"
-              >
-                {ex.context && (
-                  <p className="text-xs font-mono text-[#1B4D89] dark:text-[#60A5FA] mb-1">
-                    {ex.context}
-                  </p>
-                )}
-                <p className="font-medium">{ex.pt}</p>
-                <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{ex.fr}</p>
-              </div>
-            ))}
+            {lesson.examples.map((ex, i) => {
+              const ctx = (ex.context || '').trim().toUpperCase();
+              const exVariant: VariantChoice =
+                ctx === 'PT-PT' ? 'PT-PT' : ctx === 'PT-BR' ? 'PT-BR' : audioVariant;
+              return (
+                <div
+                  key={i}
+                  className="p-4 rounded-lg bg-[#FAFBFD] dark:bg-[#0F151E] border border-slate-200 dark:border-slate-800 space-y-2"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      {ex.context && (
+                        <p className="text-xs font-mono text-[#1B4D89] dark:text-[#60A5FA] mb-1">
+                          {ex.context}
+                        </p>
+                      )}
+                      <p className="font-medium text-slate-900 dark:text-slate-50">{ex.pt}</p>
+                      <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">{ex.fr}</p>
+                    </div>
+                    <AudioPronounceButton
+                      text={ex.pt}
+                      variant={exVariant}
+                      sources={{
+                        audioUrl: ex.audioUrl,
+                        audioUrlPtPt: ex.audioUrlPtPt,
+                        audioUrlPtBr: ex.audioUrlPtBr,
+                      }}
+                      size="sm"
+                      showVariantLabel
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -424,10 +573,53 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                         </div>
                       )}
 
+                      {ex.type === 'dictation' && !ex.audioUrl && (ex.audioText || ex.correctAnswer) && (
+                        <div>
+                          <AudioPronounceButton
+                            text={ex.audioText || ex.correctAnswer}
+                            variant={audioVariant}
+                            sources={{
+                              audioUrl: ex.audioUrl,
+                              audioUrlPtPt: ex.audioUrlPtPt,
+                              audioUrlPtBr: ex.audioUrlPtBr,
+                            }}
+                            size="md"
+                            label="Écouter la dictée"
+                            showVariantLabel
+                          />
+                        </div>
+                      )}
+
+                      {ex.type !== 'dictation' &&
+                        (ex.audioText || ex.audioUrl || ex.audioUrlPtPt || ex.audioUrlPtBr) && (
+                          <div>
+                            <AudioPronounceButton
+                              text={ex.audioText || ''}
+                              variant={audioVariant}
+                              sources={{
+                                audioUrl: ex.audioUrl,
+                                audioUrlPtPt: ex.audioUrlPtPt,
+                                audioUrlPtBr: ex.audioUrlPtBr,
+                              }}
+                              size="sm"
+                              label="Écouter l’audio"
+                              showVariantLabel
+                            />
+                          </div>
+                        )}
+
                       {ex.sentenceWithGap && (
-                        <p className="font-mono text-sm px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#131A24] border border-slate-200 dark:border-slate-800">
-                          {ex.sentenceWithGap}
-                        </p>
+                        <div className="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-lg bg-white dark:bg-[#131A24] border border-slate-200 dark:border-slate-800">
+                          <p className="font-mono text-sm">{ex.sentenceWithGap}</p>
+                          {!ex.sentenceWithGap.includes('_') && (
+                            <AudioPronounceButton
+                              text={ex.sentenceWithGap}
+                              variant={audioVariant}
+                              size="icon"
+                              showVariantLabel
+                            />
+                          )}
+                        </div>
                       )}
 
                       {ex.type === 'qcm' ? (
@@ -489,17 +681,32 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                               : 'border-rose-200 bg-rose-50/70 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200'
                           }`}
                         >
-                          <div className="flex items-center gap-2 font-medium">
-                            {isRight ? (
-                              <>
-                                <CheckCircle2 className="w-4 h-4 shrink-0" />
-                                Bonne réponse (+{ex.points} pts)
-                              </>
-                            ) : (
-                              <>
-                                <XCircle className="w-4 h-4 shrink-0" />
-                                Réponse attendue : {ex.correctAnswer}
-                              </>
+                          <div className="flex flex-wrap items-center justify-between gap-2 font-medium">
+                            <span className="inline-flex items-center gap-2">
+                              {isRight ? (
+                                <>
+                                  <CheckCircle2 className="w-4 h-4 shrink-0" />
+                                  Bonne réponse (+{ex.points} pts)
+                                </>
+                              ) : (
+                                <>
+                                  <XCircle className="w-4 h-4 shrink-0" />
+                                  Réponse attendue : {ex.correctAnswer}
+                                </>
+                              )}
+                            </span>
+                            {ex.correctAnswer && (
+                              <AudioPronounceButton
+                                text={ex.correctAnswer}
+                                variant={audioVariant}
+                                sources={{
+                                  audioUrl: ex.audioUrl,
+                                  audioUrlPtPt: ex.audioUrlPtPt,
+                                  audioUrlPtBr: ex.audioUrlPtBr,
+                                }}
+                                size="sm"
+                                showVariantLabel
+                              />
                             )}
                           </div>
                           {ex.explanation && <p className="opacity-90">{ex.explanation}</p>}

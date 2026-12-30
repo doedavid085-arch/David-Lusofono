@@ -76,12 +76,18 @@ export interface VocabularyItem {
   translation: string;
   note?: string;
   example?: string;
+  audioUrl?: string;
+  audioUrlPtPt?: string;
+  audioUrlPtBr?: string;
 }
 
 export interface ExampleItem {
   pt: string;
   fr: string;
   context?: string;
+  audioUrl?: string;
+  audioUrlPtPt?: string;
+  audioUrlPtBr?: string;
 }
 
 export interface Lesson {
@@ -146,6 +152,9 @@ export interface Exercise {
   prompt: string;
   sentenceWithGap: string;
   audioUrl?: string;
+  audioUrlPtPt?: string;
+  audioUrlPtBr?: string;
+  audioText?: string;
   videoUrl?: string;
   videoThumbnailUrl?: string;
   videoTitle?: string;
@@ -174,6 +183,10 @@ export interface ChallengeQuestion {
   videoUrl?: string;
   videoThumbnailUrl?: string;
   videoExplanation?: string;
+  audioUrl?: string;
+  audioUrlPtPt?: string;
+  audioUrlPtBr?: string;
+  audioText?: string;
 }
 
 export interface DailyChallenge {

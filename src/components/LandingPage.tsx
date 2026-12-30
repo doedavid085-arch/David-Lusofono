@@ -20,6 +20,7 @@ import {
   type VariantChoice,
 } from '../types';
 import { LANDING_CONTENT } from '../data/landingContent';
+import { AudioPronounceButton } from './AudioPronounceButton';
 
 interface LandingPageProps {
   theme: ThemeMode;
@@ -519,10 +520,24 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                           {row.fr}
                         </td>
                         <td className="py-3.5 px-5 sm:px-6 text-[#1B4D89] dark:text-[#93C5FD]">
-                          {row.ptPt}
+                          <div className="flex items-center justify-between gap-2">
+                            <span>{row.ptPt}</span>
+                            <AudioPronounceButton
+                              text={row.ptPt}
+                              variant="PT-PT"
+                              size="icon"
+                            />
+                          </div>
                         </td>
                         <td className="py-3.5 px-5 sm:px-6 text-slate-900 dark:text-slate-100">
-                          {row.ptBr}
+                          <div className="flex items-center justify-between gap-2">
+                            <span>{row.ptBr}</span>
+                            <AudioPronounceButton
+                              text={row.ptBr}
+                              variant="PT-BR"
+                              size="icon"
+                            />
+                          </div>
                         </td>
                       </tr>
                     ))}

@@ -16,10 +16,13 @@ import {
   type Poll,
   type PollVote,
   type UserProfile,
+  type VariantChoice,
 } from '../types';
 import { castPollVote, submitChallengeAttempt } from '../lib/communityData';
 import { formatDateKey, normalizeAnswer } from '../lib/videoUtils';
+import { stopAllPronunciation } from '../lib/pronunciation';
 import { VideoPlayer } from './VideoPlayer';
+import { AudioPronounceButton } from './AudioPronounceButton';
 
 interface ChallengesViewProps {
   profile: UserProfile | null;
@@ -45,6 +48,9 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
   const [validationWarning, setValidationWarning] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [audioVariant, setAudioVariant] = useState<VariantChoice>(
+    profile?.preferredVariant || 'PT-PT',
+  );
 
   const publishedChallenges = useMemo(
     () =>
@@ -61,6 +67,18 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
     }
     return publishedChallenges[0] || null;
   }, [publishedChallenges, selectedChallengeId]);
+
+  React.useEffect(() => {
+    if (!activeChallenge) return;
+    if (activeChallenge.variant === 'PT-PT' || activeChallenge.variant === 'PT-BR') {
+      setAudioVariant(activeChallenge.variant);
+    } else if (profile?.preferredVariant) {
+      setAudioVariant(profile.preferredVariant);
+    }
+    return () => {
+      stopAllPronunciation();
+    };
+  }, [activeChallenge?.id, activeChallenge?.variant, profile?.preferredVariant]);
 
   const pastChallenges = useMemo(
     () => publishedChallenges.filter((c) => c.id !== activeChallenge?.id),
@@ -197,19 +215,42 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                 </p>
               )}
             </div>
-            {!submitted && (
-              <div className="shrink-0 text-right">
-                <p className="font-mono text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
-                  {answeredCount}/{totalQuestions} répondues
-                </p>
-                <div className="w-28 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mt-1.5 ml-auto">
-                  <div
-                    className="h-full bg-[#1B4D89] dark:bg-[#60A5FA] transition-all"
-                    style={{ width: `${totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0}%` }}
-                  />
-                </div>
+            <div className="flex flex-col items-end gap-2 shrink-0">
+              <div
+                className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#0F151E] border border-slate-200 dark:border-slate-800 rounded-lg"
+                role="group"
+                aria-label="Variante de prononciation du défi"
+              >
+                {(['PT-PT', 'PT-BR'] as VariantChoice[]).map((v) => (
+                  <button
+                    key={v}
+                    type="button"
+                    onClick={() => setAudioVariant(v)}
+                    aria-pressed={audioVariant === v}
+                    className={`px-2 py-1 text-[11px] font-mono font-medium rounded transition-colors cursor-pointer ${
+                      audioVariant === v
+                        ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
+                        : 'text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    {v}
+                  </button>
+                ))}
               </div>
-            )}
+              {!submitted && (
+                <div className="text-right">
+                  <p className="font-mono text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                    {answeredCount}/{totalQuestions} répondues
+                  </p>
+                  <div className="w-28 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mt-1.5 ml-auto">
+                    <div
+                      className="h-full bg-[#1B4D89] dark:bg-[#60A5FA] transition-all"
+                      style={{ width: `${totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Challenge overall video */}
@@ -285,6 +326,23 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                     {q.prompt}
                   </p>
 
+                  {(q.audioText || q.audioUrl || q.audioUrlPtPt || q.audioUrlPtBr) && (
+                    <div>
+                      <AudioPronounceButton
+                        text={q.audioText || ''}
+                        variant={audioVariant}
+                        sources={{
+                          audioUrl: q.audioUrl,
+                          audioUrlPtPt: q.audioUrlPtPt,
+                          audioUrlPtBr: q.audioUrlPtBr,
+                        }}
+                        size="sm"
+                        label="Écouter l’extrait"
+                        showVariantLabel
+                      />
+                    </div>
+                  )}
+
                   {q.type === 'qcm' && q.options && q.options.length > 0 ? (
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       {q.options.map((opt) => (
@@ -329,18 +387,33 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                           : 'border-rose-200 bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
                       }`}
                     >
-                      <div className="flex items-start gap-2">
-                        {isRight ? (
-                          <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
-                        ) : (
-                          <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                        )}
-                        <div>
-                          <p className="font-medium">
-                            {isRight ? 'Correct' : `Réponse attendue : ${q.correctAnswer}`}
-                          </p>
-                          {q.explanation && <p className="mt-0.5 opacity-90">{q.explanation}</p>}
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex items-start gap-2">
+                          {isRight ? (
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                          ) : (
+                            <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                          )}
+                          <div>
+                            <p className="font-medium">
+                              {isRight ? 'Correct' : `Réponse attendue : ${q.correctAnswer}`}
+                            </p>
+                            {q.explanation && <p className="mt-0.5 opacity-90">{q.explanation}</p>}
+                          </div>
                         </div>
+                        {q.correctAnswer && (
+                          <AudioPronounceButton
+                            text={q.correctAnswer}
+                            variant={audioVariant}
+                            sources={{
+                              audioUrl: q.audioUrl,
+                              audioUrlPtPt: q.audioUrlPtPt,
+                              audioUrlPtBr: q.audioUrlPtBr,
+                            }}
+                            size="sm"
+                            showVariantLabel
+                          />
+                        )}
                       </div>
                       {q.videoUrl && (
                         <div className="pt-2 border-t border-current/15 space-y-1.5">
