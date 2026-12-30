@@ -3,7 +3,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Global Safety Net: Default-deny everything
+    // Global Safety Net
     match /{document=**} {
       allow read, write: if false;
     }
@@ -44,6 +44,10 @@ service cloud.firestore {
       return level in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
     }
 
+    function isValidLevelOrAll(level) {
+      return level in ['A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'ALL'];
+    }
+
     function isValidVariant(variant) {
       return variant in ['PT-PT', 'PT-BR'];
     }
@@ -53,38 +57,47 @@ service cloud.firestore {
     }
 
     function isValidOptionalUrl(url) {
-      return url is string && url.size() <= 500 && (url == '' || url.matches('^https://.*'));
+      return url is string && url.size() <= 1000 && (url == '' || url.matches('^https://.*'));
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
     }
 
     // ---- Validation Blueprints ----
     function isValidUserProfile(data, userId) {
       return data.keys().hasAll(['uid', 'displayName', 'email', 'preferredVariant', 'currentLevel', 'dailyGoalLessons', 'themePreference', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredVariant', 'currentLevel', 'dailyGoalLessons', 'themePreference', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'preferredVariant', 'currentLevel', 'dailyGoalLessons', 'themePreference', 'streakCurrent', 'streakBest', 'lastChallengeDate', 'createdAt', 'updatedAt'])
         && data.uid == userId
-        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
         && isValidVariant(data.preferredVariant)
         && isValidLevel(data.currentLevel)
         && data.dailyGoalLessons is int && data.dailyGoalLessons >= 1 && data.dailyGoalLessons <= 20
         && data.themePreference in ['light', 'dark']
+        && (!('streakCurrent' in data) || (data.streakCurrent is int && data.streakCurrent >= 0 && data.streakCurrent <= 10000))
+        && (!('streakBest' in data) || (data.streakBest is int && data.streakBest >= 0 && data.streakBest <= 10000))
+        && (!('lastChallengeDate' in data) || (data.lastChallengeDate is string && data.lastChallengeDate.size() <= 10))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
-    function isValidAdminRecord(data, userId) {
-      return data.keys().hasAll(['uid', 'email', 'grantedAt'])
-        && data.keys().hasOnly(['uid', 'email', 'grantedAt'])
-        && data.uid == userId
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 200
-        && data.grantedAt is timestamp;
+    function isValidCategory(data) {
+      return data.keys().hasAll(['name', 'description', 'order', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'order', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 300
+        && data.order is int && data.order >= 0 && data.order <= 1000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     function isValidCourse(data) {
       return data.keys().hasAll(['title', 'description', 'level', 'variant', 'order', 'published', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'description', 'level', 'variant', 'order', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'categoryId', 'level', 'variant', 'order', 'published', 'createdBy', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
         && data.description is string && data.description.size() <= 800
+        && (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() <= 128))
         && isValidLevel(data.level)
         && isValidContentVariant(data.variant)
         && data.order is int && data.order >= 0 && data.order <= 10000
@@ -108,21 +121,51 @@ service cloud.firestore {
 
     function isValidLesson(data) {
       return data.keys().hasAll(['courseId', 'moduleId', 'level', 'variant', 'title', 'summary', 'order', 'durationMinutes', 'published', 'videoUrl', 'explanation', 'grammarRules', 'vocabulary', 'examples', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['courseId', 'moduleId', 'level', 'variant', 'title', 'summary', 'order', 'durationMinutes', 'published', 'videoUrl', 'explanation', 'grammarRules', 'vocabulary', 'examples', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['courseId', 'moduleId', 'chapter', 'categoryId', 'level', 'variant', 'title', 'summary', 'order', 'durationMinutes', 'seriesTimeLimitSeconds', 'published', 'videoUrl', 'illustrationUrl', 'attachments', 'explanation', 'grammarRules', 'vocabulary', 'examples', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.courseId)
         && isValidId(data.moduleId)
+        && (!('chapter' in data) || (data.chapter is string && data.chapter.size() <= 120))
+        && (!('categoryId' in data) || (data.categoryId is string && data.categoryId.size() <= 128))
         && isValidLevel(data.level)
         && isValidContentVariant(data.variant)
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
         && data.summary is string && data.summary.size() <= 500
         && data.order is int && data.order >= 0 && data.order <= 10000
         && data.durationMinutes is int && data.durationMinutes >= 1 && data.durationMinutes <= 180
+        && (!('seriesTimeLimitSeconds' in data) || (data.seriesTimeLimitSeconds is int && data.seriesTimeLimitSeconds >= 0 && data.seriesTimeLimitSeconds <= 7200))
         && data.published is bool
         && isValidOptionalUrl(data.videoUrl)
-        && data.explanation is string && data.explanation.size() <= 8000
-        && data.grammarRules is string && data.grammarRules.size() <= 5000
-        && data.vocabulary is list && data.vocabulary.size() <= 25
-        && data.examples is list && data.examples.size() <= 15
+        && (!('illustrationUrl' in data) || isValidOptionalUrl(data.illustrationUrl))
+        && (!('attachments' in data) || (data.attachments is list && data.attachments.size() <= 15))
+        && data.explanation is string && data.explanation.size() <= 12000
+        && data.grammarRules is string && data.grammarRules.size() <= 6000
+        && data.vocabulary is list && data.vocabulary.size() <= 30
+        && data.examples is list && data.examples.size() <= 20
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll(['title', 'kind', 'url', 'level', 'variant', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'description', 'pedagogicalNote', 'thumbnailUrl', 'kind', 'folder', 'mimeType', 'sizeBytes', 'storagePath', 'url', 'level', 'variant', 'linkedCourseId', 'linkedModuleId', 'linkedLessonId', 'linkedExerciseId', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 160
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && (!('pedagogicalNote' in data) || (data.pedagogicalNote is string && data.pedagogicalNote.size() <= 2000))
+        && (!('thumbnailUrl' in data) || isValidOptionalUrl(data.thumbnailUrl))
+        && data.kind in ['video', 'pdf', 'document', 'image', 'audio', 'external_link']
+        && (!('folder' in data) || (data.folder is string && data.folder.size() <= 80))
+        && (!('mimeType' in data) || (data.mimeType is string && data.mimeType.size() <= 120))
+        && (!('sizeBytes' in data) || (data.sizeBytes is int && data.sizeBytes >= 0 && data.sizeBytes <= 524288000))
+        && (!('storagePath' in data) || (data.storagePath is string && data.storagePath.size() <= 400))
+        && data.url is string && data.url.size() >= 8 && data.url.size() <= 1000 && data.url.matches('^https://.*')
+        && isValidLevelOrAll(data.level)
+        && isValidContentVariant(data.variant)
+        && (!('linkedCourseId' in data) || (data.linkedCourseId is string && data.linkedCourseId.size() <= 128))
+        && (!('linkedModuleId' in data) || (data.linkedModuleId is string && data.linkedModuleId.size() <= 128))
+        && (!('linkedLessonId' in data) || (data.linkedLessonId is string && data.linkedLessonId.size() <= 128))
+        && (!('linkedExerciseId' in data) || (data.linkedExerciseId is string && data.linkedExerciseId.size() <= 128))
+        && data.published is bool
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -130,21 +173,101 @@ service cloud.firestore {
 
     function isValidExercise(data) {
       return data.keys().hasAll(['lessonId', 'courseId', 'level', 'variant', 'type', 'order', 'prompt', 'sentenceWithGap', 'options', 'correctAnswer', 'acceptedAnswers', 'explanation', 'points', 'published', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['lessonId', 'courseId', 'level', 'variant', 'type', 'order', 'prompt', 'sentenceWithGap', 'options', 'correctAnswer', 'acceptedAnswers', 'explanation', 'points', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['lessonId', 'courseId', 'level', 'variant', 'type', 'order', 'prompt', 'sentenceWithGap', 'audioUrl', 'videoUrl', 'videoThumbnailUrl', 'videoTitle', 'videoExplanation', 'showVideoAfterAttempt', 'options', 'correctAnswer', 'acceptedAnswers', 'explanation', 'points', 'timeLimitSeconds', 'published', 'createdBy', 'createdAt', 'updatedAt'])
         && isValidId(data.lessonId)
         && isValidId(data.courseId)
         && isValidLevel(data.level)
         && isValidContentVariant(data.variant)
-        && data.type in ['qcm', 'translation', 'fill_blank', 'error_correction']
+        && data.type in ['qcm', 'translation', 'dictation', 'fill_blank', 'conjugation', 'error_correction']
         && data.order is int && data.order >= 0 && data.order <= 1000
         && data.prompt is string && data.prompt.size() >= 2 && data.prompt.size() <= 600
         && data.sentenceWithGap is string && data.sentenceWithGap.size() <= 400
+        && (!('audioUrl' in data) || isValidOptionalUrl(data.audioUrl))
+        && (!('videoUrl' in data) || isValidOptionalUrl(data.videoUrl))
+        && (!('videoThumbnailUrl' in data) || isValidOptionalUrl(data.videoThumbnailUrl))
+        && (!('videoTitle' in data) || (data.videoTitle is string && data.videoTitle.size() <= 160))
+        && (!('videoExplanation' in data) || (data.videoExplanation is string && data.videoExplanation.size() <= 1200))
+        && (!('showVideoAfterAttempt' in data) || data.showVideoAfterAttempt is bool)
         && data.options is list && data.options.size() <= 6
         && data.correctAnswer is string && data.correctAnswer.size() >= 1 && data.correctAnswer.size() <= 400
         && data.acceptedAnswers is list && data.acceptedAnswers.size() <= 8
-        && data.explanation is string && data.explanation.size() <= 1000
+        && data.explanation is string && data.explanation.size() <= 1200
         && data.points is int && data.points >= 1 && data.points <= 100
+        && (!('timeLimitSeconds' in data) || (data.timeLimitSeconds is int && data.timeLimitSeconds >= 0 && data.timeLimitSeconds <= 600))
         && data.published is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDailyChallenge(data) {
+      return data.keys().hasAll(['dateKey', 'title', 'level', 'variant', 'category', 'questions', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['dateKey', 'title', 'description', 'level', 'variant', 'category', 'videoUrl', 'videoThumbnailUrl', 'videoExplanation', 'questions', 'timeLimitSeconds', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && isValidDateKey(data.dateKey)
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 140
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && isValidLevelOrAll(data.level)
+        && isValidContentVariant(data.variant)
+        && data.category in ['vocabulaire', 'grammaire', 'traduction', 'comprehension', 'mixte']
+        && (!('videoUrl' in data) || isValidOptionalUrl(data.videoUrl))
+        && (!('videoThumbnailUrl' in data) || isValidOptionalUrl(data.videoThumbnailUrl))
+        && (!('videoExplanation' in data) || (data.videoExplanation is string && data.videoExplanation.size() <= 1200))
+        && data.questions is list && data.questions.size() >= 1 && data.questions.size() <= 10
+        && (!('timeLimitSeconds' in data) || (data.timeLimitSeconds is int && data.timeLimitSeconds >= 0 && data.timeLimitSeconds <= 1800))
+        && data.published is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChallengeAttempt(data) {
+      return data.keys().hasAll(['userId', 'challengeId', 'dateKey', 'scorePercent', 'correctCount', 'totalQuestions', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'challengeId', 'dateKey', 'challengeTitle', 'scorePercent', 'correctCount', 'totalQuestions', 'createdAt'])
+        && isValidId(data.userId)
+        && isValidId(data.challengeId)
+        && isValidDateKey(data.dateKey)
+        && (!('challengeTitle' in data) || (data.challengeTitle is string && data.challengeTitle.size() <= 140))
+        && data.scorePercent is int && data.scorePercent >= 0 && data.scorePercent <= 100
+        && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 20
+        && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 20
+        && data.createdAt is timestamp;
+    }
+
+    function isValidPoll(data) {
+      return data.keys().hasAll(['question', 'options', 'allowMultiple', 'oneResponsePerUser', 'startDate', 'endDate', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['question', 'description', 'options', 'allowMultiple', 'oneResponsePerUser', 'startDate', 'endDate', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.question is string && data.question.size() >= 4 && data.question.size() <= 240
+        && (!('description' in data) || (data.description is string && data.description.size() <= 500))
+        && data.options is list && data.options.size() >= 2 && data.options.size() <= 10
+        && data.allowMultiple is bool
+        && data.oneResponsePerUser is bool
+        && isValidDateKey(data.startDate)
+        && isValidDateKey(data.endDate)
+        && data.published is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPollVote(data) {
+      return data.keys().hasAll(['pollId', 'userId', 'optionIds', 'createdAt'])
+        && data.keys().hasOnly(['pollId', 'userId', 'optionIds', 'createdAt'])
+        && isValidId(data.pollId)
+        && isValidId(data.userId)
+        && data.optionIds is list && data.optionIds.size() >= 1 && data.optionIds.size() <= 10
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAnnouncement(data) {
+      return data.keys().hasAll(['title', 'body', 'type', 'pinned', 'published', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'body', 'type', 'pinned', 'published', 'actionLabel', 'actionTarget', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.body is string && data.body.size() >= 4 && data.body.size() <= 3000
+        && data.type in ['info', 'new_course', 'event', 'challenge']
+        && data.pinned is bool
+        && data.published is bool
+        && (!('actionLabel' in data) || (data.actionLabel is string && data.actionLabel.size() <= 60))
+        && (!('actionTarget' in data) || (data.actionTarget is string && data.actionTarget.size() <= 40))
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
@@ -180,23 +303,12 @@ service cloud.firestore {
         && data.pointsTotal is int && data.pointsTotal >= 1 && data.pointsTotal <= 1000
         && data.correctCount is int && data.correctCount >= 0 && data.correctCount <= 100
         && data.totalQuestions is int && data.totalQuestions >= 1 && data.totalQuestions <= 100
-        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isValidDateKey(data.dateKey)
         && data.createdAt is timestamp;
-    }
-
-    function isValidSupportThread(data) {
-      return data.keys().hasAll(['userId', 'subject', 'status', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'subject', 'status', 'createdAt', 'updatedAt'])
-        && isValidId(data.userId)
-        && data.subject is string && data.subject.size() >= 2 && data.subject.size() <= 160
-        && data.status in ['open', 'answered', 'closed']
-        && data.createdAt is timestamp
-        && data.updatedAt is timestamp;
     }
 
     // ---- Collections ----
 
-    // 1. User profiles (PII restricted to owner or admin)
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
@@ -211,19 +323,31 @@ service cloud.firestore {
         && incoming().uid == existing().uid
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredVariant', 'currentLevel', 'dailyGoalLessons', 'themePreference', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'preferredVariant', 'currentLevel', 'dailyGoalLessons', 'themePreference', 'streakCurrent', 'streakBest', 'lastChallengeDate', 'updatedAt']);
       allow delete: if isValidId(userId) && isAdmin();
     }
 
-    // 2. Admin role registry (strictly immutable to ordinary users)
     match /admins/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
       allow list: if isAdmin();
-      allow create: if isValidId(userId) && isBootstrapAdmin() && isValidAdminRecord(incoming(), userId) && incoming().grantedAt == request.time;
-      allow update, delete: if isValidId(userId) && isBootstrapAdmin();
+      allow create, update, delete: if isValidId(userId) && isBootstrapAdmin();
     }
 
-    // 3. Courses & Modules
+    match /categories/{categoryId} {
+      allow get, list: if true;
+      allow create: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(categoryId)
+        && isAdmin()
+        && isValidCategory(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(categoryId) && isAdmin();
+    }
+
     match /courses/{courseId} {
       allow get: if isValidId(courseId) && (existing().published == true || isAdmin());
       allow list: if resource.data.published == true || isAdmin();
@@ -238,8 +362,7 @@ service cloud.firestore {
         && isValidCourse(incoming())
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'level', 'variant', 'order', 'published', 'updatedAt']);
+        && incoming().updatedAt == request.time;
       allow delete: if isValidId(courseId) && isAdmin();
 
       match /modules/{moduleId} {
@@ -256,13 +379,11 @@ service cloud.firestore {
           && isValidModule(incoming(), courseId)
           && incoming().courseId == existing().courseId
           && incoming().createdAt == existing().createdAt
-          && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'order', 'published', 'updatedAt']);
+          && incoming().updatedAt == request.time;
         allow delete: if isValidId(courseId) && isValidId(moduleId) && isAdmin();
       }
     }
 
-    // 4. Lessons
     match /lessons/{lessonId} {
       allow get: if isValidId(lessonId) && (existing().published == true || isAdmin());
       allow list: if resource.data.published == true || isAdmin();
@@ -277,12 +398,28 @@ service cloud.firestore {
         && isValidLesson(incoming())
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['courseId', 'moduleId', 'level', 'variant', 'title', 'summary', 'order', 'durationMinutes', 'published', 'videoUrl', 'explanation', 'grammarRules', 'vocabulary', 'examples', 'updatedAt']);
+        && incoming().updatedAt == request.time;
       allow delete: if isValidId(lessonId) && isAdmin();
     }
 
-    // 5. Exercises
+    match /mediaAssets/{mediaId} {
+      allow get: if isValidId(mediaId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(mediaId)
+        && isAdmin()
+        && isValidMediaAsset(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(mediaId)
+        && isAdmin()
+        && isValidMediaAsset(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(mediaId) && isAdmin();
+    }
+
     match /exercises/{exerciseId} {
       allow get: if isValidId(exerciseId) && (existing().published == true || isAdmin());
       allow list: if resource.data.published == true || isAdmin();
@@ -297,14 +434,91 @@ service cloud.firestore {
         && isValidExercise(incoming())
         && incoming().createdBy == existing().createdBy
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['lessonId', 'courseId', 'level', 'variant', 'type', 'order', 'prompt', 'sentenceWithGap', 'options', 'correctAnswer', 'acceptedAnswers', 'explanation', 'points', 'published', 'updatedAt']);
+        && incoming().updatedAt == request.time;
       allow delete: if isValidId(exerciseId) && isAdmin();
     }
 
-    // 6. Learner Progress (isolated strictly to owner or admin)
+    match /dailyChallenges/{challengeId} {
+      allow get: if isValidId(challengeId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(challengeId)
+        && isAdmin()
+        && isValidDailyChallenge(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(challengeId)
+        && isAdmin()
+        && isValidDailyChallenge(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(challengeId) && isAdmin();
+    }
+
+    match /challengeAttempts/{attemptId} {
+      allow get: if isValidId(attemptId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
+      allow create: if isValidId(attemptId)
+        && isSignedIn()
+        && isValidChallengeAttempt(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isValidId(attemptId) && isAdmin();
+    }
+
+    match /polls/{pollId} {
+      allow get: if isValidId(pollId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(pollId)
+        && isAdmin()
+        && isValidPoll(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(pollId)
+        && isAdmin()
+        && isValidPoll(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(pollId) && isAdmin();
+    }
+
+    match /pollVotes/{voteId} {
+      allow get: if isValidId(voteId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
+      allow list: if isSignedIn() || isAdmin();
+      allow create: if isValidId(voteId)
+        && isSignedIn()
+        && isValidPollVote(incoming())
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/polls/$(incoming().pollId));
+      allow update: if false;
+      allow delete: if isValidId(voteId) && isAdmin();
+    }
+
+    match /announcements/{announcementId} {
+      allow get: if isValidId(announcementId) && (existing().published == true || isAdmin());
+      allow list: if resource.data.published == true || isAdmin();
+      allow create: if isValidId(announcementId)
+        && isAdmin()
+        && isValidAnnouncement(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(announcementId)
+        && isAdmin()
+        && isValidAnnouncement(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time;
+      allow delete: if isValidId(announcementId) && isAdmin();
+    }
+
     match /progress/{progressId} {
-      allow get: if isValidId(progressId) && (isSignedIn() && existing().userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(progressId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
       allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
       allow create: if isValidId(progressId)
         && isSignedIn()
@@ -320,12 +534,10 @@ service cloud.firestore {
         && incoming().lessonId == existing().lessonId
         && incoming().courseId == existing().courseId
         && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['variant', 'level', 'lessonTitle', 'status', 'lastScore', 'bestScore', 'completedAt', 'updatedAt']);
+        && incoming().updatedAt == request.time;
       allow delete: if isValidId(progressId) && isAdmin();
     }
 
-    // 7. Evaluation Results (append-only for learners, isolated to owner or admin)
     match /results/{resultId} {
       allow get: if isValidId(resultId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
       allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
@@ -338,25 +550,14 @@ service cloud.firestore {
       allow delete: if isValidId(resultId) && isAdmin();
     }
 
-    // 8. Future internal support threads (prepared structure)
     match /supportThreads/{threadId} {
       allow get: if isValidId(threadId) && ((isSignedIn() && existing().userId == request.auth.uid) || isAdmin());
       allow list: if (isSignedIn() && resource.data.userId == request.auth.uid) || isAdmin();
       allow create: if isValidId(threadId)
         && isSignedIn()
-        && isValidSupportThread(incoming())
         && incoming().userId == request.auth.uid
-        && incoming().status == 'open'
-        && incoming().createdAt == request.time
-        && incoming().updatedAt == request.time;
-      allow update: if isValidId(threadId)
-        && isAdmin()
-        && isValidSupportThread(incoming())
-        && incoming().userId == existing().userId
-        && incoming().createdAt == existing().createdAt
-        && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
-      allow delete: if isValidId(threadId) && isAdmin();
+        && incoming().status == 'open';
+      allow update, delete: if isValidId(threadId) && isAdmin();
     }
   }
 }

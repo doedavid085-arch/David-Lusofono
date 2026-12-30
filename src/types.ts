@@ -1,8 +1,18 @@
 export type CEFRLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
+export type CEFRLevelOrAll = CEFRLevel | 'ALL';
 export type VariantChoice = 'PT-PT' | 'PT-BR';
 export type ContentVariant = 'PT-PT' | 'PT-BR' | 'BOTH';
-export type ExerciseType = 'qcm' | 'translation' | 'fill_blank' | 'error_correction';
+export type ExerciseType =
+  | 'qcm'
+  | 'translation'
+  | 'dictation'
+  | 'fill_blank'
+  | 'conjugation'
+  | 'error_correction';
 export type ThemeMode = 'light' | 'dark';
+export type MediaKind = 'video' | 'pdf' | 'document' | 'image' | 'audio' | 'external_link';
+export type ChallengeCategory = 'vocabulaire' | 'grammaire' | 'traduction' | 'comprehension' | 'mixte';
+export type AnnouncementType = 'info' | 'new_course' | 'event' | 'challenge';
 
 export interface UserProfile {
   uid: string;
@@ -12,6 +22,18 @@ export interface UserProfile {
   currentLevel: CEFRLevel;
   dailyGoalLessons: number;
   themePreference: ThemeMode;
+  streakCurrent?: number;
+  streakBest?: number;
+  lastChallengeDate?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface Category {
+  id: string;
+  name: string;
+  description: string;
+  order: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -20,6 +42,7 @@ export interface Course {
   id: string;
   title: string;
   description: string;
+  categoryId?: string;
   level: CEFRLevel;
   variant: ContentVariant;
   order: number;
@@ -42,6 +65,12 @@ export interface CourseModule {
   source?: 'database' | 'starter';
 }
 
+export interface AttachmentItem {
+  title: string;
+  url: string;
+  kind?: MediaKind;
+}
+
 export interface VocabularyItem {
   term: string;
   translation: string;
@@ -59,14 +88,19 @@ export interface Lesson {
   id: string;
   courseId: string;
   moduleId: string;
+  chapter?: string;
+  categoryId?: string;
   level: CEFRLevel;
   variant: ContentVariant;
   title: string;
   summary: string;
   order: number;
   durationMinutes: number;
+  seriesTimeLimitSeconds?: number;
   published: boolean;
   videoUrl: string;
+  illustrationUrl?: string;
+  attachments?: AttachmentItem[];
   explanation: string;
   grammarRules: string;
   vocabulary: VocabularyItem[];
@@ -75,6 +109,30 @@ export interface Lesson {
   createdAt?: unknown;
   updatedAt?: unknown;
   source?: 'database' | 'starter';
+}
+
+export interface MediaAsset {
+  id: string;
+  title: string;
+  description?: string;
+  pedagogicalNote?: string;
+  thumbnailUrl?: string;
+  kind: MediaKind;
+  folder?: string;
+  mimeType?: string;
+  sizeBytes?: number;
+  storagePath?: string;
+  url: string;
+  level: CEFRLevelOrAll;
+  variant: ContentVariant;
+  linkedCourseId?: string;
+  linkedModuleId?: string;
+  linkedLessonId?: string;
+  linkedExerciseId?: string;
+  published: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface Exercise {
@@ -87,16 +145,108 @@ export interface Exercise {
   order: number;
   prompt: string;
   sentenceWithGap: string;
+  audioUrl?: string;
+  videoUrl?: string;
+  videoThumbnailUrl?: string;
+  videoTitle?: string;
+  videoExplanation?: string;
+  showVideoAfterAttempt?: boolean;
   options: string[];
   correctAnswer: string;
   acceptedAnswers: string[];
   explanation: string;
   points: number;
+  timeLimitSeconds?: number;
   published: boolean;
   createdBy: string;
   createdAt?: unknown;
   updatedAt?: unknown;
   source?: 'database' | 'starter';
+}
+
+export interface ChallengeQuestion {
+  id: string;
+  type: 'qcm' | 'translation' | 'fill_blank' | 'comprehension' | 'conjugation' | 'error_correction';
+  prompt: string;
+  options?: string[];
+  correctAnswer: string;
+  explanation: string;
+  videoUrl?: string;
+  videoThumbnailUrl?: string;
+  videoExplanation?: string;
+}
+
+export interface DailyChallenge {
+  id: string;
+  dateKey: string;
+  title: string;
+  description?: string;
+  level: CEFRLevelOrAll;
+  variant: ContentVariant;
+  category: ChallengeCategory;
+  videoUrl?: string;
+  videoThumbnailUrl?: string;
+  videoExplanation?: string;
+  questions: ChallengeQuestion[];
+  timeLimitSeconds?: number;
+  published: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ChallengeAttempt {
+  id: string;
+  userId: string;
+  challengeId: string;
+  dateKey: string;
+  challengeTitle?: string;
+  scorePercent: number;
+  correctCount: number;
+  totalQuestions: number;
+  createdAt?: unknown;
+}
+
+export interface PollOption {
+  id: string;
+  label: string;
+}
+
+export interface Poll {
+  id: string;
+  question: string;
+  description?: string;
+  options: PollOption[];
+  allowMultiple: boolean;
+  oneResponsePerUser: boolean;
+  startDate: string;
+  endDate: string;
+  published: boolean;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface PollVote {
+  id: string;
+  pollId: string;
+  userId: string;
+  optionIds: string[];
+  createdAt?: unknown;
+}
+
+export interface Announcement {
+  id: string;
+  title: string;
+  body: string;
+  type: AnnouncementType;
+  pinned: boolean;
+  published: boolean;
+  actionLabel?: string;
+  actionTarget?: string;
+  createdBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export interface LessonProgress {
@@ -131,7 +281,41 @@ export interface ExerciseResult {
   createdAt?: unknown;
 }
 
+export const EXERCISE_TYPE_LABELS: Record<ExerciseType, string> = {
+  qcm: 'QCM',
+  translation: 'Traduction',
+  dictation: 'Dictée',
+  fill_blank: 'Texte à trous',
+  conjugation: 'Conjugaison',
+  error_correction: 'Correction d’erreur',
+};
+
+export const MEDIA_KIND_LABELS: Record<MediaKind, string> = {
+  video: 'Vidéo',
+  pdf: 'PDF',
+  document: 'Document Word',
+  image: 'Image',
+  audio: 'Audio',
+  external_link: 'Lien externe',
+};
+
+export const CHALLENGE_CATEGORY_LABELS: Record<ChallengeCategory, string> = {
+  vocabulaire: 'Vocabulaire',
+  grammaire: 'Grammaire',
+  traduction: 'Traduction',
+  comprehension: 'Compréhension',
+  mixte: 'Mixte',
+};
+
+export const ANNOUNCEMENT_TYPE_LABELS: Record<AnnouncementType, string> = {
+  info: 'Information',
+  new_course: 'Nouveau cours',
+  event: 'Activité',
+  challenge: 'Défi quotidien',
+};
+
 export const CEFR_LEVELS: CEFRLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+export const DEFAULT_SERIES_SIZE = 10;
 
 export const CEFR_LABELS: Record<CEFRLevel, { name: string; subtitle: string }> = {
   A1: { name: 'Découverte', subtitle: 'Premiers mots, salutations et présent simple' },

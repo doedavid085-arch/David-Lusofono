@@ -2,204 +2,236 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Profil personnel de l'apprenant (PII strictement restreint au propriétaire et à l'administrateur).",
+      "description": "Profil personnel de l'apprenant (PII restreint au propriétaire et à l'admin).",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "email": { "type": "string", "minLength": 3, "maxLength": 200 },
         "preferredVariant": { "type": "string", "enum": ["PT-PT", "PT-BR"] },
         "currentLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
         "dailyGoalLessons": { "type": "integer" },
         "themePreference": { "type": "string", "enum": ["light", "dark"] },
+        "streakCurrent": { "type": "integer" },
+        "streakBest": { "type": "integer" },
+        "lastChallengeDate": { "type": "string", "maxLength": 10 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "displayName", "email", "preferredVariant", "currentLevel", "dailyGoalLessons", "themePreference", "createdAt", "updatedAt"]
     },
-    "AdminRecord": {
-      "title": "AdminRecord",
-      "description": "Registre des comptes administrateurs autorisés.",
+    "Category": {
+      "title": "Category",
+      "description": "Catégorie pédagogique (Grammaire, Vocabulaire, Conversation, Culture, etc.).",
       "type": "object",
       "properties": {
-        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
-        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
-        "grantedAt": { "type": "string", "format": "date-time" }
+        "name": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "description": { "type": "string", "maxLength": 300 },
+        "order": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["uid", "email", "grantedAt"]
+      "required": ["name", "description", "order", "createdAt", "updatedAt"]
     },
     "Course": {
       "title": "Course",
-      "description": "Cours structuré par niveau CECRL (A1 à C2) et variante linguistique.",
+      "description": "Cours structuré par niveau CECRL (A1-C2), variante et catégorie.",
       "type": "object",
       "properties": {
         "title": { "type": "string", "minLength": 2, "maxLength": 140 },
         "description": { "type": "string", "maxLength": 800 },
+        "categoryId": { "type": "string", "maxLength": 128 },
         "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
         "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
         "order": { "type": "integer" },
         "published": { "type": "boolean" },
-        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "description", "level", "variant", "order", "published", "createdBy", "createdAt", "updatedAt"]
     },
-    "CourseModule": {
-      "title": "CourseModule",
-      "description": "Module thématique à l'intérieur d'un cours.",
-      "type": "object",
-      "properties": {
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
-        "description": { "type": "string", "maxLength": 500 },
-        "order": { "type": "integer" },
-        "published": { "type": "boolean" },
-        "createdAt": { "type": "string", "format": "date-time" },
-        "updatedAt": { "type": "string", "format": "date-time" }
-      },
-      "required": ["courseId", "title", "description", "order", "published", "createdAt", "updatedAt"]
-    },
     "Lesson": {
       "title": "Lesson",
-      "description": "Leçon complète incluant explications, règles grammaticales, vocabulaire, exemples et vidéo.",
+      "description": "Leçon complète rattachée à un cours, module et chapitre, avec médias et pièces jointes.",
       "type": "object",
       "properties": {
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "moduleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "chapter": { "type": "string", "maxLength": 120 },
+        "categoryId": { "type": "string", "maxLength": 128 },
         "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
         "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
         "title": { "type": "string", "minLength": 2, "maxLength": 140 },
         "summary": { "type": "string", "maxLength": 500 },
         "order": { "type": "integer" },
         "durationMinutes": { "type": "integer" },
+        "seriesTimeLimitSeconds": { "type": "integer" },
         "published": { "type": "boolean" },
         "videoUrl": { "type": "string", "maxLength": 500 },
-        "explanation": { "type": "string", "maxLength": 8000 },
-        "grammarRules": { "type": "string", "maxLength": 5000 },
+        "illustrationUrl": { "type": "string", "maxLength": 500 },
+        "attachments": { "type": "array" },
+        "explanation": { "type": "string", "maxLength": 12000 },
+        "grammarRules": { "type": "string", "maxLength": 6000 },
         "vocabulary": { "type": "array" },
         "examples": { "type": "array" },
-        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["courseId", "moduleId", "level", "variant", "title", "summary", "order", "durationMinutes", "published", "videoUrl", "explanation", "grammarRules", "vocabulary", "examples", "createdBy", "createdAt", "updatedAt"]
     },
-    "Exercise": {
-      "title": "Exercise",
-      "description": "Exercice interactif rattaché à une leçon (QCM, traduction, phrase à compléter, correction).",
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Fichier stocké sur Firebase Storage ou lien vidéo/externe indexé dans la médiathèque.",
       "type": "object",
       "properties": {
-        "lessonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 500 },
+        "kind": { "type": "string", "enum": ["video", "pdf", "document", "image", "audio", "external_link"] },
+        "folder": { "type": "string", "maxLength": 80 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "integer" },
+        "storagePath": { "type": "string", "maxLength": 400 },
+        "url": { "type": "string", "minLength": 8, "maxLength": 1000 },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2", "ALL"] },
+        "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "kind", "url", "level", "variant", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Exercise": {
+      "title": "Exercise",
+      "description": "Exercice interactif (QCM, traduction, dictée, texte à trous, conjugaison, correction).",
+      "type": "object",
+      "properties": {
+        "lessonId": { "type": "string", "maxLength": 128 },
+        "courseId": { "type": "string", "maxLength": 128 },
         "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
         "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
-        "type": { "type": "string", "enum": ["qcm", "translation", "fill_blank", "error_correction"] },
+        "type": { "type": "string", "enum": ["qcm", "translation", "dictation", "fill_blank", "conjugation", "error_correction"] },
         "order": { "type": "integer" },
         "prompt": { "type": "string", "minLength": 2, "maxLength": 600 },
         "sentenceWithGap": { "type": "string", "maxLength": 400 },
+        "audioUrl": { "type": "string", "maxLength": 1000 },
         "options": { "type": "array" },
         "correctAnswer": { "type": "string", "minLength": 1, "maxLength": 400 },
         "acceptedAnswers": { "type": "array" },
-        "explanation": { "type": "string", "maxLength": 1000 },
+        "explanation": { "type": "string", "maxLength": 1200 },
         "points": { "type": "integer" },
+        "timeLimitSeconds": { "type": "integer" },
         "published": { "type": "boolean" },
-        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["lessonId", "courseId", "level", "variant", "type", "order", "prompt", "sentenceWithGap", "options", "correctAnswer", "acceptedAnswers", "explanation", "points", "published", "createdBy", "createdAt", "updatedAt"]
+      "required": ["lessonId", "courseId", "level", "variant", "type", "order", "prompt", "correctAnswer", "explanation", "points", "published", "createdBy", "createdAt", "updatedAt"]
     },
-    "LessonProgress": {
-      "title": "LessonProgress",
-      "description": "Progression individuelle d'un apprenant sur une leçon donnée.",
+    "DailyChallenge": {
+      "title": "DailyChallenge",
+      "description": "Défi quotidien programmé par date (YYYY-MM-DD).",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "lessonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
-        "variant": { "type": "string", "enum": ["PT-PT", "PT-BR"] },
-        "lessonTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
-        "status": { "type": "string", "enum": ["started", "completed"] },
-        "lastScore": { "type": "integer" },
-        "bestScore": { "type": "integer" },
-        "completedAt": { "type": "string", "format": "date-time" },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 500 },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2", "ALL"] },
+        "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
+        "category": { "type": "string", "enum": ["vocabulaire", "grammaire", "traduction", "comprehension", "mixte"] },
+        "questions": { "type": "array" },
+        "timeLimitSeconds": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "lessonId", "courseId", "level", "variant", "lessonTitle", "status", "lastScore", "bestScore", "createdAt", "updatedAt"]
+      "required": ["dateKey", "title", "level", "variant", "category", "questions", "published", "createdBy", "createdAt", "updatedAt"]
     },
-    "ExerciseResult": {
-      "title": "ExerciseResult",
-      "description": "Résultat d'une session d'évaluation enregistrée pour un apprenant.",
+    "ChallengeAttempt": {
+      "title": "ChallengeAttempt",
+      "description": "Participation officielle d'un apprenant à un défi quotidien.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "lessonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
-        "lessonTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "challengeId": { "type": "string", "maxLength": 128 },
+        "dateKey": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "challengeTitle": { "type": "string", "maxLength": 140 },
         "scorePercent": { "type": "integer" },
-        "pointsEarned": { "type": "integer" },
-        "pointsTotal": { "type": "integer" },
         "correctCount": { "type": "integer" },
         "totalQuestions": { "type": "integer" },
-        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "lessonId", "courseId", "level", "lessonTitle", "scorePercent", "pointsEarned", "pointsTotal", "correctCount", "totalQuestions", "dateKey", "createdAt"]
+      "required": ["userId", "challengeId", "dateKey", "scorePercent", "correctCount", "totalQuestions", "createdAt"]
     },
-    "SupportThread": {
-      "title": "SupportThread",
-      "description": "Structure préparatoire pour la future messagerie interne entre l'apprenant et David.",
+    "Poll": {
+      "title": "Poll",
+      "description": "Sondage administrateur avec période de validité et restriction de vote.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
-        "status": { "type": "string", "enum": ["open", "answered", "closed"] },
+        "question": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 500 },
+        "options": { "type": "array" },
+        "allowMultiple": { "type": "boolean" },
+        "oneResponsePerUser": { "type": "boolean" },
+        "startDate": { "type": "string", "maxLength": 10 },
+        "endDate": { "type": "string", "maxLength": 10 },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "maxLength": 128 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "subject", "status", "createdAt", "updatedAt"]
+      "required": ["question", "options", "allowMultiple", "oneResponsePerUser", "startDate", "endDate", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "PollVote": {
+      "title": "PollVote",
+      "description": "Vote d'un utilisateur sur un sondage.",
+      "type": "object",
+      "properties": {
+        "pollId": { "type": "string", "maxLength": 128 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "optionIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pollId", "userId", "optionIds", "createdAt"]
+    },
+    "Announcement": {
+      "title": "Announcement",
+      "description": "Annonce et actualité publiée par l'administrateur pour les apprenants.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "body": { "type": "string", "minLength": 4, "maxLength": 3000 },
+        "type": { "type": "string", "enum": ["info", "new_course", "event", "challenge"] },
+        "pinned": { "type": "boolean" },
+        "published": { "type": "boolean" },
+        "actionLabel": { "type": "string", "maxLength": 60 },
+        "actionTarget": { "type": "string", "maxLength": 40 },
+        "createdBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "type", "pinned", "published", "createdBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
-    "/users/{userId}": {
-      "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Profils personnels des apprenants (lecture/écriture propriétaire ou admin)."
-    },
-    "/admins/{userId}": {
-      "schema": { "$ref": "#/entities/AdminRecord" },
-      "description": "Registre des administrateurs autorisés."
-    },
-    "/courses/{courseId}": {
-      "schema": { "$ref": "#/entities/Course" },
-      "description": "Catalogue des cours CECRL (publics si publiés, gestion complète par admin)."
-    },
-    "/courses/{courseId}/modules/{moduleId}": {
-      "schema": { "$ref": "#/entities/CourseModule" },
-      "description": "Modules d'un cours."
-    },
-    "/lessons/{lessonId}": {
-      "schema": { "$ref": "#/entities/Lesson" },
-      "description": "Leçons de portugais (PT-PT, PT-BR ou BOTH)."
-    },
-    "/exercises/{exerciseId}": {
-      "schema": { "$ref": "#/entities/Exercise" },
-      "description": "Exercices interactifs liés aux leçons."
-    },
-    "/progress/{progressId}": {
-      "schema": { "$ref": "#/entities/LessonProgress" },
-      "description": "Progression par apprenant et par leçon."
-    },
-    "/results/{resultId}": {
-      "schema": { "$ref": "#/entities/ExerciseResult" },
-      "description": "Historique des évaluations et notes des apprenants."
-    },
-    "/supportThreads/{threadId}": {
-      "schema": { "$ref": "#/entities/SupportThread" },
-      "description": "Structure réservée à la future messagerie interne."
-    }
+    "/users/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Profils personnels des apprenants." },
+    "/admins/{userId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Registre des administrateurs autorisés." },
+    "/categories/{categoryId}": { "schema": { "$ref": "#/entities/Category" }, "description": "Catégories pédagogiques." },
+    "/courses/{courseId}": { "schema": { "$ref": "#/entities/Course" }, "description": "Cours CECRL." },
+    "/courses/{courseId}/modules/{moduleId}": { "schema": { "$ref": "#/entities/Course" }, "description": "Modules d'un cours." },
+    "/lessons/{lessonId}": { "schema": { "$ref": "#/entities/Lesson" }, "description": "Leçons enrichies." },
+    "/mediaAssets/{mediaId}": { "schema": { "$ref": "#/entities/MediaAsset" }, "description": "Médiathèque Firebase Storage et liens externes." },
+    "/exercises/{exerciseId}": { "schema": { "$ref": "#/entities/Exercise" }, "description": "Exercices interactifs." },
+    "/dailyChallenges/{challengeId}": { "schema": { "$ref": "#/entities/DailyChallenge" }, "description": "Défis quotidiens programmés." },
+    "/challengeAttempts/{attemptId}": { "schema": { "$ref": "#/entities/ChallengeAttempt" }, "description": "Participations aux défis quotidiens." },
+    "/polls/{pollId}": { "schema": { "$ref": "#/entities/Poll" }, "description": "Sondages." },
+    "/pollVotes/{voteId}": { "schema": { "$ref": "#/entities/PollVote" }, "description": "Votes des sondages." },
+    "/announcements/{announcementId}": { "schema": { "$ref": "#/entities/Announcement" }, "description": "Annonces et actualités." },
+    "/progress/{progressId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Progression par leçon." },
+    "/results/{resultId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Résultats d'évaluations." },
+    "/supportThreads/{threadId}": { "schema": { "$ref": "#/entities/UserProfile" }, "description": "Structure réservée à la future messagerie." }
   }
 }

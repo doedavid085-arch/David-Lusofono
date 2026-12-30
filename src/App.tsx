@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   LayoutDashboard,
   BookOpen,
+  Flame,
+  BarChart2,
   ShieldCheck,
   MessageCircle,
   LogOut,
@@ -10,6 +12,7 @@ import {
   Menu,
   X,
   Home,
+  Loader2,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
@@ -17,35 +20,60 @@ import { AuthModal } from './components/AuthModal';
 import { DashboardView } from './components/DashboardView';
 import { CoursesView } from './components/CoursesView';
 import { LessonPlayerView } from './components/LessonPlayerView';
+import { ChallengesView, PollsView } from './components/CommunityViews';
 import { AdminView } from './components/AdminView';
 import { SupportView } from './components/SupportView';
+import { auth, onAuthStateChanged, signOut } from './lib/firebase';
 import {
-  getCurrentLocalProfile,
-  getLocalAdminMode,
+  checkAdminDocExists,
+  checkIsAdminUser,
+  ensureUserProfile,
   loadCurriculum,
   loadLearnerProgress,
   loadLearnerResults,
   markLessonCompleted,
   recordEvaluationResult,
   recordLessonStarted,
-  signOutLocalProfile,
   updateUserPreferences,
 } from './lib/dataService';
 import {
-  ADMIN_EMAIL,
-  type CEFRLevel,
-  type Course,
-  type CourseModule,
-  type Exercise,
-  type ExerciseResult,
-  type Lesson,
-  type LessonProgress,
-  type ThemeMode,
-  type UserProfile,
-  type VariantChoice,
+  loadAnnouncements,
+  loadChallengeAttemptsForUser,
+  loadDailyChallenges,
+  loadMediaAssets,
+  loadPolls,
+  loadPollVotes,
+} from './lib/communityData';
+import { formatDateKey } from './lib/videoUtils';
+import type {
+  Announcement,
+  Category,
+  CEFRLevel,
+  ChallengeAttempt,
+  Course,
+  CourseModule,
+  DailyChallenge,
+  Exercise,
+  ExerciseResult,
+  Lesson,
+  LessonProgress,
+  MediaAsset,
+  Poll,
+  PollVote,
+  ThemeMode,
+  UserProfile,
+  VariantChoice,
 } from './types';
 
-type AppView = 'landing' | 'dashboard' | 'courses' | 'lesson' | 'admin' | 'support';
+type AppView =
+  | 'landing'
+  | 'dashboard'
+  | 'courses'
+  | 'lesson'
+  | 'challenges'
+  | 'polls'
+  | 'admin'
+  | 'support';
 
 function readInitialTheme(): ThemeMode {
   try {
@@ -62,15 +90,32 @@ export default function App() {
   const [view, setView] = useState<AppView>('landing');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const [profile, setProfile] = useState<UserProfile | null>(() => getCurrentLocalProfile());
+  const [authReady, setAuthReady] = useState(false);
+  const [firebaseUser, setFirebaseUser] = useState<{
+    uid: string;
+    email: string;
+    displayName: string;
+    emailVerified: boolean;
+  } | null>(null);
+  const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [isAdmin, setIsAdmin] = useState(false);
+
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
 
+  const [categories, setCategories] = useState<Category[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [hasDatabaseContent, setHasDatabaseContent] = useState(true);
+
+  const [mediaAssets, setMediaAssets] = useState<MediaAsset[]>([]);
+  const [challenges, setChallenges] = useState<DailyChallenge[]>([]);
+  const [challengeAttempts, setChallengeAttempts] = useState<ChallengeAttempt[]>([]);
+  const [polls, setPolls] = useState<Poll[]>([]);
+  const [pollVotes, setPollVotes] = useState<PollVote[]>([]);
+  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
 
   const [progress, setProgress] = useState<LessonProgress[]>([]);
   const [results, setResults] = useState<ExerciseResult[]>([]);
@@ -79,10 +124,7 @@ export default function App() {
   const [courseFilterLevel, setCourseFilterLevel] = useState<CEFRLevel | 'ALL'>('ALL');
   const [localVariant, setLocalVariant] = useState<VariantChoice>('PT-PT');
 
-  const isAuthenticated = Boolean(profile);
-  const isAdmin = Boolean(
-    profile && (profile.email.toLowerCase() === ADMIN_EMAIL.toLowerCase() || getLocalAdminMode()),
-  );
+  const isAuthenticated = Boolean(firebaseUser && profile);
   const preferredVariant: VariantChoice = profile?.preferredVariant ?? localVariant;
 
   // Apply Tailwind v4 `.dark` class cleanly to <html>
@@ -110,33 +152,118 @@ export default function App() {
     });
   }, [profile]);
 
-  const refreshCurriculum = useCallback(async (adminFlag: boolean) => {
-    const bundle = await loadCurriculum(adminFlag);
+  const refreshContent = useCallback(async (adminFlag: boolean) => {
+    const [bundle, media, chals, pollList, votes, anns] = await Promise.all([
+      loadCurriculum(adminFlag),
+      loadMediaAssets(adminFlag),
+      loadDailyChallenges(adminFlag),
+      loadPolls(adminFlag),
+      loadPollVotes(),
+      loadAnnouncements(adminFlag),
+    ]);
+    setCategories(bundle.categories);
     setCourses(bundle.courses);
     setModules(bundle.modules);
     setLessons(bundle.lessons);
     setExercises(bundle.exercises);
     setHasDatabaseContent(bundle.hasDatabaseContent);
+    setMediaAssets(media);
+    setChallenges(chals);
+    setPolls(pollList);
+    setPollVotes(votes);
+    setAnnouncements(anns);
   }, []);
 
   const refreshLearnerData = useCallback(async (uid: string) => {
-    const [prog, res] = await Promise.all([
+    const [prog, res, attempts] = await Promise.all([
       loadLearnerProgress(uid),
       loadLearnerResults(uid),
+      loadChallengeAttemptsForUser(uid),
     ]);
     setProgress(prog);
     setResults(res);
+    setChallengeAttempts(attempts);
   }, []);
 
+  const refreshProfileOnly = useCallback(async () => {
+    if (!firebaseUser) return;
+    const updated = await ensureUserProfile(
+      firebaseUser.uid,
+      firebaseUser.email,
+      firebaseUser.displayName,
+      localVariant,
+      theme,
+    );
+    setProfile(updated);
+  }, [firebaseUser, localVariant, theme]);
+
+  // Listen to Firebase Auth state
   useEffect(() => {
-    void refreshCurriculum(isAdmin);
-    if (profile) {
-      void refreshLearnerData(profile.uid);
-    } else {
-      setProgress([]);
-      setResults([]);
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!user) {
+        setFirebaseUser(null);
+        setProfile(null);
+        setIsAdmin(false);
+        setProgress([]);
+        setResults([]);
+        setChallengeAttempts([]);
+        setAuthReady(true);
+        return;
+      }
+
+      const info = {
+        uid: user.uid,
+        email: user.email || '',
+        displayName: user.displayName || '',
+        emailVerified: Boolean(user.emailVerified),
+      };
+      setFirebaseUser(info);
+
+      try {
+        const [userProfile, hasAdminDoc] = await Promise.all([
+          ensureUserProfile(info.uid, info.email, info.displayName, 'PT-PT', readInitialTheme()),
+          checkAdminDocExists(info.uid),
+        ]);
+        const adminStatus = checkIsAdminUser(info.email, info.emailVerified, hasAdminDoc);
+        setProfile(userProfile);
+        setIsAdmin(adminStatus);
+        setTheme(userProfile.themePreference);
+      } catch (err) {
+        console.error('Error initializing user session:', err);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+
+    return () => unsub();
+  }, []);
+
+  // Load Firestore data whenever auth or admin status settles
+  useEffect(() => {
+    if (!authReady) return;
+    void refreshContent(isAdmin);
+    if (firebaseUser) {
+      void refreshLearnerData(firebaseUser.uid);
     }
-  }, [profile, isAdmin, refreshCurriculum, refreshLearnerData]);
+  }, [authReady, firebaseUser, isAdmin, refreshContent, refreshLearnerData]);
+
+  const activeChallenge = useMemo(() => {
+    const today = formatDateKey();
+    const publishedPastOrToday = challenges
+      .filter((c) => c.published && c.dateKey <= today)
+      .sort((a, b) => b.dateKey.localeCompare(a.dateKey));
+    return publishedPastOrToday[0] || null;
+  }, [challenges]);
+
+  const activePollsCount = useMemo(() => {
+    const today = formatDateKey();
+    return polls.filter((p) => {
+      if (!p.published) return false;
+      const started = !p.startDate || p.startDate <= today;
+      const notEnded = !p.endDate || p.endDate >= today;
+      return started && notEnded;
+    }).length;
+  }, [polls]);
 
   const openAuth = (mode: 'login' | 'register' = 'login') => {
     setAuthModalMode(mode);
@@ -152,9 +279,9 @@ export default function App() {
     if (variant) {
       setLocalVariant(variant);
       if (profile) {
-        void updateUserPreferences(profile.uid, { preferredVariant: variant }).then((updated) => {
-          if (updated) setProfile(updated);
-        });
+        const uid = profile.uid;
+        setProfile((prev) => (prev ? { ...prev, preferredVariant: variant } : prev));
+        void updateUserPreferences(uid, { preferredVariant: variant });
       }
     }
     setView(targetView);
@@ -174,22 +301,19 @@ export default function App() {
   const handleChangeVariant = async (variant: VariantChoice) => {
     setLocalVariant(variant);
     if (profile) {
-      const updated = await updateUserPreferences(profile.uid, { preferredVariant: variant });
-      if (updated) setProfile(updated);
+      setProfile((prev) => (prev ? { ...prev, preferredVariant: variant } : prev));
+      await updateUserPreferences(profile.uid, { preferredVariant: variant });
     }
   };
 
   const handleUpdateDailyGoal = async (goal: number) => {
     if (!profile) return;
-    const updated = await updateUserPreferences(profile.uid, { dailyGoalLessons: goal });
-    if (updated) setProfile(updated);
+    setProfile((prev) => (prev ? { ...prev, dailyGoalLessons: goal } : prev));
+    await updateUserPreferences(profile.uid, { dailyGoalLessons: goal });
   };
 
-  const handleLogout = () => {
-    signOutLocalProfile();
-    setProfile(null);
-    setProgress([]);
-    setResults([]);
+  const handleLogout = async () => {
+    await signOut(auth);
     setView('landing');
     setMobileMenuOpen(false);
   };
@@ -197,9 +321,22 @@ export default function App() {
   const navItems = [
     { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
     { id: 'courses', label: 'Mes cours', icon: BookOpen },
+    { id: 'challenges', label: 'Défi quotidien', icon: Flame },
+    { id: 'polls', label: 'Sondages', icon: BarChart2 },
     { id: 'support', label: 'Besoin d’aide ?', icon: MessageCircle },
     ...(isAdmin ? [{ id: 'admin', label: 'Administration', icon: ShieldCheck }] : []),
   ];
+
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#FAFBFD] dark:bg-[#0B1017] text-slate-700 dark:text-slate-300 flex items-center justify-center">
+        <div className="flex items-center gap-3 text-sm">
+          <Loader2 className="w-4 h-4 animate-spin text-[#1B4D89] dark:text-[#60A5FA]" />
+          <span>Chargement de DAVID LUSÓFONO…</span>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <ErrorBoundary>
@@ -251,6 +388,11 @@ export default function App() {
             </nav>
 
             <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+              {profile && (
+                <div className="px-3.5 py-2 text-xs text-slate-500 dark:text-slate-400 truncate">
+                  {profile.email}
+                </div>
+              )}
               <button
                 type="button"
                 onClick={toggleTheme}
@@ -274,7 +416,7 @@ export default function App() {
                   className="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/30 rounded-lg transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" />
-                  Fermer la session locale
+                  Se déconnecter
                 </button>
               ) : (
                 <button
@@ -282,7 +424,7 @@ export default function App() {
                   onClick={() => openAuth('login')}
                   className="w-full px-3.5 py-2.5 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg transition-colors cursor-pointer"
                 >
-                  Ouvrir mon espace
+                  Se connecter
                 </button>
               )}
             </div>
@@ -355,7 +497,7 @@ export default function App() {
                   }}
                   className="w-full py-2.5 text-sm font-medium text-white bg-[#1B4D89] rounded-lg cursor-pointer"
                 >
-                  Ouvrir mon espace
+                  Se connecter
                 </button>
               )}
             </div>
@@ -370,6 +512,11 @@ export default function App() {
                 lessons={lessons}
                 progress={progress}
                 results={results}
+                announcements={announcements}
+                activeChallenge={activeChallenge}
+                challengeAttempts={challengeAttempts}
+                mediaAssets={mediaAssets}
+                activePollsCount={activePollsCount}
                 theme={theme}
                 onOpenLesson={handleOpenLesson}
                 onOpenCourses={(lvl) => {
@@ -378,11 +525,16 @@ export default function App() {
                 }}
                 onOpenAuth={openAuth}
                 onUpdateDailyGoal={handleUpdateDailyGoal}
+                onNavigate={(target) => {
+                  setView(target);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
               />
             )}
 
             {view === 'courses' && (
               <CoursesView
+                categories={categories}
                 courses={courses}
                 modules={modules}
                 lessons={lessons}
@@ -428,15 +580,50 @@ export default function App() {
               />
             )}
 
+            {view === 'challenges' && (
+              <ChallengesView
+                profile={profile}
+                challenges={challenges}
+                attempts={challengeAttempts}
+                isAuthenticated={isAuthenticated}
+                onOpenAuth={openAuth}
+                onRefresh={async () => {
+                  await Promise.all([
+                    refreshProfileOnly(),
+                    firebaseUser ? refreshLearnerData(firebaseUser.uid) : Promise.resolve(),
+                  ]);
+                }}
+              />
+            )}
+
+            {view === 'polls' && (
+              <PollsView
+                userId={profile?.uid || null}
+                polls={polls}
+                votes={pollVotes}
+                onOpenAuth={openAuth}
+                onRefresh={async () => {
+                  const votes = await loadPollVotes();
+                  setPollVotes(votes);
+                }}
+              />
+            )}
+
             {view === 'admin' && isAdmin && profile && (
               <AdminView
                 adminUid={profile.uid}
+                categories={categories}
                 courses={courses}
                 modules={modules}
                 lessons={lessons}
                 exercises={exercises}
+                mediaAssets={mediaAssets}
+                challenges={challenges}
+                polls={polls}
+                pollVotes={pollVotes}
+                announcements={announcements}
                 hasDatabaseContent={hasDatabaseContent}
-                onRefresh={() => refreshCurriculum(true)}
+                onRefresh={() => refreshContent(true)}
               />
             )}
 
@@ -450,8 +637,7 @@ export default function App() {
         initialMode={authModalMode}
         theme={theme}
         onClose={() => setAuthModalOpen(false)}
-        onSuccess={(newProfile) => {
-          setProfile(newProfile);
+        onSuccess={() => {
           setView('dashboard');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}

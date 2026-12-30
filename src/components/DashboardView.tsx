@@ -8,6 +8,13 @@ import {
   Clock,
   Award,
   Compass,
+  Megaphone,
+  Flame,
+  BarChart2,
+  Pin,
+  Film,
+  Play,
+  X,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -19,15 +26,22 @@ import {
   Tooltip,
 } from 'recharts';
 import {
+  ANNOUNCEMENT_TYPE_LABELS,
   CEFR_LABELS,
+  CHALLENGE_CATEGORY_LABELS,
+  type Announcement,
   type CEFRLevel,
+  type ChallengeAttempt,
+  type DailyChallenge,
   type ExerciseResult,
   type Lesson,
   type LessonProgress,
+  type MediaAsset,
   type ThemeMode,
   type UserProfile,
 } from '../types';
-import { formatDateKey, formatShortDate, toMillis } from '../lib/videoUtils';
+import { formatDateKey, formatShortDate, isValidHttpsUrl, toMillis } from '../lib/videoUtils';
+import { VideoPlayer } from './VideoPlayer';
 
 interface DashboardViewProps {
   profile: UserProfile | null;
@@ -35,11 +49,17 @@ interface DashboardViewProps {
   lessons: Lesson[];
   progress: LessonProgress[];
   results: ExerciseResult[];
+  announcements?: Announcement[];
+  activeChallenge?: DailyChallenge | null;
+  challengeAttempts?: ChallengeAttempt[];
+  mediaAssets?: MediaAsset[];
+  activePollsCount?: number;
   theme: ThemeMode;
   onOpenLesson: (lesson: Lesson) => void;
   onOpenCourses: (level?: CEFRLevel) => void;
   onOpenAuth: (mode?: 'login' | 'register') => void;
   onUpdateDailyGoal: (goal: number) => Promise<void>;
+  onNavigate?: (view: 'courses' | 'challenges' | 'polls' | 'support') => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -48,14 +68,21 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   lessons,
   progress,
   results,
+  announcements = [],
+  activeChallenge = null,
+  challengeAttempts = [],
+  mediaAssets = [],
+  activePollsCount = 0,
   theme,
   onOpenLesson,
   onOpenCourses,
   onOpenAuth,
   onUpdateDailyGoal,
+  onNavigate,
 }) => {
   const [editingGoal, setEditingGoal] = useState(false);
   const [goalInput, setGoalInput] = useState(profile?.dailyGoalLessons ?? 1);
+  const [playingVideo, setPlayingVideo] = useState<MediaAsset | null>(null);
 
   React.useEffect(() => {
     setGoalInput(profile?.dailyGoalLessons ?? 1);
@@ -315,6 +342,154 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
+      {/* Prominent Daily Challenge Section */}
+      <section className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-5">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-950/30 flex items-center justify-center shrink-0">
+              <Flame className="w-5 h-5 text-[#9C7222] dark:text-[#D4AD5F]" />
+            </div>
+            <div className="min-w-0 space-y-1">
+              <p className="text-xs font-medium text-[#9C7222] dark:text-[#D4AD5F]">
+                Défi du jour · Gratuit pour tous · Série : {profile?.streakCurrent ?? 0} j
+              </p>
+              <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-slate-50 truncate">
+                {activeChallenge ? activeChallenge.title : 'Aucun défi publié pour aujourd’hui'}
+              </h2>
+              {activeChallenge ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Niveau {activeChallenge.level} · {CHALLENGE_CATEGORY_LABELS[activeChallenge.category]} ·{' '}
+                  {activeChallenge.questions.length} question{activeChallenge.questions.length > 1 ? 's' : ''}
+                  {(() => {
+                    const done = challengeAttempts.find((a) => a.dateKey === activeChallenge.dateKey);
+                    return done
+                      ? ` · Participé : ${done.correctCount}/${done.totalQuestions} (${done.scorePercent}%)`
+                      : ' · Pas encore réalisé';
+                  })()}
+                </p>
+              ) : (
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Consultez vos participations passées ou revenez bientôt pour le prochain défi.
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3 shrink-0">
+            {activePollsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => onNavigate?.('polls')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+              >
+                <BarChart2 className="w-3.5 h-3.5 text-[#1B4D89] dark:text-[#60A5FA]" />
+                {activePollsCount} sondage{activePollsCount > 1 ? 's' : ''}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onNavigate?.('challenges')}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] dark:bg-[#2563A6] dark:hover:bg-[#1B4D89] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            >
+              {activeChallenge
+                ? challengeAttempts.some((a) => a.dateKey === activeChallenge.dateKey)
+                  ? 'Revoir le défi'
+                  : 'Commencer le défi'
+                : 'Voir l’historique'}
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Recent Challenge History */}
+        {challengeAttempts.length > 0 && (
+          <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 mb-2">
+              Derniers défis réalisés
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {challengeAttempts.slice(0, 3).map((att) => (
+                <div
+                  key={att.id}
+                  className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 bg-[#FAFBFD] dark:bg-[#0F151E] flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
+                      {att.challengeTitle || `Défi ${att.dateKey}`}
+                    </p>
+                    <p className="text-[11px] font-mono text-slate-500">{att.dateKey}</p>
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-[#1B4D89] dark:text-[#60A5FA] tabular-nums shrink-0">
+                    {att.correctCount}/{att.totalQuestions}
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Announcements Section */}
+      {announcements.filter((a) => a.published).length > 0 && (
+        <section className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-4">
+          <div className="flex items-center gap-2">
+            <Megaphone className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
+            <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-50">
+              Annonces et actualités
+            </h2>
+          </div>
+          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            {[...announcements]
+              .filter((a) => a.published)
+              .sort((a, b) => Number(b.pinned) - Number(a.pinned) || toMillis(b.createdAt) - toMillis(a.createdAt))
+              .slice(0, 4)
+              .map((ann) => {
+                const target = ann.actionTarget as 'courses' | 'challenges' | 'polls' | 'support' | undefined;
+                const canNavigate = target && ['courses', 'challenges', 'polls', 'support'].includes(target);
+                return (
+                  <div key={ann.id} className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                        {ann.pinned && (
+                          <span className="inline-flex items-center gap-1 text-[#9C7222] dark:text-[#D4AD5F] font-medium">
+                            <Pin className="w-3 h-3" />
+                            Épinglé
+                          </span>
+                        )}
+                        <span className="font-medium text-[#1B4D89] dark:text-[#60A5FA]">
+                          {ANNOUNCEMENT_TYPE_LABELS[ann.type]}
+                        </span>
+                        {ann.createdAt ? (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span>{formatShortDate(ann.createdAt)}</span>
+                          </>
+                        ) : null}
+                      </div>
+                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                        {ann.title}
+                      </p>
+                      <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-line">
+                        {ann.body}
+                      </p>
+                    </div>
+                    {ann.actionLabel && canNavigate && (
+                      <button
+                        type="button"
+                        onClick={() => onNavigate?.(target)}
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0 self-start cursor-pointer"
+                      >
+                        {ann.actionLabel}
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+          </div>
+        </section>
+      )}
+
       {/* Main Split: Real Evolution Chart + Latest Scores */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className="lg:col-span-8 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6">
@@ -504,6 +679,110 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Pedagogical Videos & Associated Lessons/Exercises */}
+      {(() => {
+        const videoAssets = mediaAssets.filter(
+          (m) => m.published && (m.kind === 'video' || m.kind === 'external_link'),
+        );
+        if (videoAssets.length === 0) return null;
+        return (
+          <section className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-4">
+            <div className="flex items-center gap-2">
+              <Film className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
+              <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-50">
+                Vidéos pédagogiques &amp; exercices associés
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {videoAssets.slice(0, 6).map((vid) => {
+                const linkedLesson = vid.linkedLessonId
+                  ? lessons.find((l) => l.id === vid.linkedLessonId)
+                  : undefined;
+                return (
+                  <div
+                    key={vid.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-[#FAFBFD] dark:bg-[#0F151E] overflow-hidden flex flex-col"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setPlayingVideo(vid)}
+                      className="relative aspect-video bg-slate-900 flex items-center justify-center overflow-hidden cursor-pointer group"
+                    >
+                      {vid.thumbnailUrl && isValidHttpsUrl(vid.thumbnailUrl) ? (
+                        <img
+                          src={vid.thumbnailUrl}
+                          alt={vid.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover opacity-85 group-hover:scale-105 transition-transform"
+                        />
+                      ) : (
+                        <Film className="w-8 h-8 text-slate-600" />
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/25 group-hover:bg-black/40 transition-colors">
+                        <span className="w-11 h-11 rounded-full bg-white/95 text-[#1B4D89] flex items-center justify-center shadow-sm">
+                          <Play className="w-5 h-5 ml-0.5" />
+                        </span>
+                      </span>
+                    </button>
+                    <div className="p-3.5 space-y-2 flex-1 flex flex-col">
+                      <div className="flex-1">
+                        <p className="text-[11px] font-mono text-[#1B4D89] dark:text-[#60A5FA]">
+                          {vid.level} · {vid.variant}
+                        </p>
+                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 line-clamp-2 mt-0.5">
+                          {vid.title}
+                        </p>
+                      </div>
+                      {linkedLesson && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenLesson(linkedLesson)}
+                          className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline text-left cursor-pointer"
+                        >
+                          Ouvrir la leçon associée →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
+      {/* In-app Video Player Modal */}
+      {playingVideo && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/75 p-4">
+          <div className="relative w-full max-w-3xl bg-white dark:bg-[#131A24] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <button
+              type="button"
+              onClick={() => setPlayingVideo(null)}
+              className="absolute top-4 right-4 p-1.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+              aria-label="Fermer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+            <div className="pr-8">
+              <p className="text-xs font-mono text-[#1B4D89] dark:text-[#60A5FA]">
+                {playingVideo.level} · {playingVideo.variant}
+              </p>
+              <h3 className="font-display text-2xl font-semibold mt-0.5">{playingVideo.title}</h3>
+            </div>
+            <VideoPlayer
+              url={playingVideo.url}
+              title={playingVideo.title}
+              thumbnailUrl={playingVideo.thumbnailUrl}
+            />
+            {(playingVideo.pedagogicalNote || playingVideo.description) && (
+              <p className="text-sm text-slate-600 dark:text-slate-300 whitespace-pre-line">
+                {playingVideo.pedagogicalNote || playingVideo.description}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

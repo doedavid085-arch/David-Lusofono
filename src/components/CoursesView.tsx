@@ -3,6 +3,7 @@ import { ArrowRight, CheckCircle2, Clock, Video, BookOpen } from 'lucide-react';
 import {
   CEFR_LABELS,
   CEFR_LEVELS,
+  type Category,
   type CEFRLevel,
   type Course,
   type CourseModule,
@@ -13,6 +14,7 @@ import {
 } from '../types';
 
 interface CoursesViewProps {
+  categories?: Category[];
   courses: Course[];
   modules: CourseModule[];
   lessons: Lesson[];
@@ -26,6 +28,7 @@ interface CoursesViewProps {
 }
 
 export const CoursesView: React.FC<CoursesViewProps> = ({
+  categories = [],
   courses,
   modules,
   lessons,
@@ -38,6 +41,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   onChangeVariant,
 }) => {
   const [selectedLevel, setSelectedLevel] = useState<CEFRLevel | 'ALL'>(initialLevel);
+  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [variantFilter, setVariantFilter] = useState<'MATCH' | 'PT-PT' | 'PT-BR' | 'ALL'>('MATCH');
 
   React.useEffect(() => {
@@ -54,8 +58,9 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     return courses
       .filter((c) => c.published)
       .filter((c) => selectedLevel === 'ALL' || c.level === selectedLevel)
+      .filter((c) => selectedCategory === 'ALL' || c.categoryId === selectedCategory)
       .sort((a, b) => a.order - b.order);
-  }, [courses, selectedLevel]);
+  }, [courses, selectedLevel, selectedCategory]);
 
   const matchesVariant = (itemVariant: string) => {
     if (variantFilter === 'ALL') return true;
@@ -68,15 +73,15 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div>
           <p className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] mb-1">
-            Organisation : Niveau · Module · Leçon · Exercices
+            Organisation : Niveau · Catégorie · Module · Chapitre · Leçon · Exercices
           </p>
           <h1 className="font-display text-3xl font-semibold text-slate-900 dark:text-slate-50">
             Parcours d’apprentissage
           </h1>
           <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
             {hasDatabaseContent
-              ? 'Catalogue enregistré sur cet appareil et modifiable depuis l’administration.'
-              : 'Programme de référence intégré — l’administrateur peut publier de nouveaux cours à tout moment.'}
+              ? 'Catalogue synchronisé depuis Firebase et modifiable depuis l’administration.'
+              : 'Programme de référence intégré — l’administrateur peut publier le catalogue et créer de nouveaux cours à tout moment.'}
           </p>
         </div>
 
@@ -103,33 +108,65 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       </div>
 
       {/* Filters Row */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(['ALL', ...CEFR_LEVELS] as const).map((lvl) => (
-            <button
-              key={lvl}
-              type="button"
-              onClick={() => setSelectedLevel(lvl)}
-              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                selectedLevel === lvl
-                  ? 'bg-[#1B4D89] text-white dark:bg-[#2563A6]'
-                  : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
-              }`}
-            >
-              {lvl === 'ALL' ? 'Tous les niveaux' : lvl}
-            </button>
-          ))}
+      <div className="flex flex-col gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(['ALL', ...CEFR_LEVELS] as const).map((lvl) => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => setSelectedLevel(lvl)}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedLevel === lvl
+                    ? 'bg-[#1B4D89] text-white dark:bg-[#2563A6]'
+                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {lvl === 'ALL' ? 'Tous les niveaux' : lvl}
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setVariantFilter((f) => (f === 'ALL' ? 'MATCH' : 'ALL'))}
+            className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            {variantFilter === 'ALL'
+              ? `Filtrer sur ma variante (${preferredVariant})`
+              : 'Afficher aussi l’autre variante'}
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setVariantFilter((f) => (f === 'ALL' ? 'MATCH' : 'ALL'))}
-          className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          {variantFilter === 'ALL'
-            ? `Filtrer sur ma variante (${preferredVariant})`
-            : 'Afficher aussi l’autre variante'}
-        </button>
+        {categories.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setSelectedCategory('ALL')}
+              className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                selectedCategory === 'ALL'
+                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                  : 'text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+              }`}
+            >
+              Toutes catégories
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.id)}
+                className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  selectedCategory === cat.id
+                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                    : 'text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                {cat.name}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Course Accordion/List */}
@@ -222,6 +259,14 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                                           {lesson.title}
                                         </p>
                                         <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                          {lesson.chapter && (
+                                            <>
+                                              <span className="font-medium text-slate-600 dark:text-slate-300">
+                                                {lesson.chapter}
+                                              </span>
+                                              <span aria-hidden="true">·</span>
+                                            </>
+                                          )}
                                           <span>{lesson.variant === 'BOTH' ? 'PT-PT / PT-BR' : lesson.variant}</span>
                                           <span aria-hidden="true">·</span>
                                           <span className="inline-flex items-center gap-1">
