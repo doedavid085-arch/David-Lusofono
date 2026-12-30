@@ -9,6 +9,8 @@ import {
   sendEmailVerification,
   updateProfile,
   onAuthStateChanged,
+  onIdTokenChanged,
+  getIdTokenResult,
   signOut,
 } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
@@ -95,5 +97,7 @@ export {
   sendEmailVerification,
   updateProfile,
   onAuthStateChanged,
+  onIdTokenChanged,
+  getIdTokenResult,
   signOut,
 };

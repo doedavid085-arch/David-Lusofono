@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   setDoc,
   updateDoc,
@@ -43,15 +44,22 @@ export function checkIsAdminUser(
   hasAdminDoc: boolean,
 ): boolean {
   if (hasAdminDoc) return true;
-  return Boolean(email && email.toLowerCase() === ADMIN_EMAIL.toLowerCase() && emailVerified === true);
+  const normalized = (email || '').trim().toLowerCase();
+  return Boolean(normalized && normalized === ADMIN_EMAIL.trim().toLowerCase() && emailVerified === true);
 }
 
 export async function checkAdminDocExists(uid: string): Promise<boolean> {
+  const ref = doc(db, 'admins', uid);
   try {
-    const snap = await getDoc(doc(db, 'admins', uid));
-    return snap.exists();
+    const serverSnap = await getDocFromServer(ref);
+    return serverSnap.exists();
   } catch {
-    return false;
+    try {
+      const cacheSnap = await getDoc(ref);
+      return cacheSnap.exists();
+    } catch {
+      return false;
+    }
   }
 }
 

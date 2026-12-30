@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard,
   BookOpen,
@@ -13,6 +13,8 @@ import {
   X,
   Home,
   Loader2,
+  AlertCircle,
+  RefreshCw,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
@@ -23,7 +25,7 @@ import { LessonPlayerView } from './components/LessonPlayerView';
 import { ChallengesView, PollsView } from './components/CommunityViews';
 import { AdminView } from './components/AdminView';
 import { SupportView } from './components/SupportView';
-import { auth, onAuthStateChanged, signOut } from './lib/firebase';
+import { auth, getIdTokenResult, onIdTokenChanged, signOut } from './lib/firebase';
 import {
   checkAdminDocExists,
   checkIsAdminUser,
@@ -45,24 +47,25 @@ import {
   loadPollVotes,
 } from './lib/communityData';
 import { formatDateKey } from './lib/videoUtils';
-import type {
-  Announcement,
-  Category,
-  CEFRLevel,
-  ChallengeAttempt,
-  Course,
-  CourseModule,
-  DailyChallenge,
-  Exercise,
-  ExerciseResult,
-  Lesson,
-  LessonProgress,
-  MediaAsset,
-  Poll,
-  PollVote,
-  ThemeMode,
-  UserProfile,
-  VariantChoice,
+import {
+  ADMIN_EMAIL,
+  type Announcement,
+  type Category,
+  type CEFRLevel,
+  type ChallengeAttempt,
+  type Course,
+  type CourseModule,
+  type DailyChallenge,
+  type Exercise,
+  type ExerciseResult,
+  type Lesson,
+  type LessonProgress,
+  type MediaAsset,
+  type Poll,
+  type PollVote,
+  type ThemeMode,
+  type UserProfile,
+  type VariantChoice,
 } from './types';
 
 type AppView =
@@ -99,6 +102,10 @@ export default function App() {
   } | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [adminEmailNeedsVerification, setAdminEmailNeedsVerification] = useState(false);
+  const [recheckingAdmin, setRecheckingAdmin] = useState(false);
+  const sessionSeqRef = useRef(0);
+  const forcedReloadUidRef = useRef<string | null>(null);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
@@ -197,46 +204,154 @@ export default function App() {
     setProfile(updated);
   }, [firebaseUser, localVariant, theme]);
 
-  // Listen to Firebase Auth state
-  useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      if (!user) {
-        setFirebaseUser(null);
-        setProfile(null);
-        setIsAdmin(false);
-        setProgress([]);
-        setResults([]);
-        setChallengeAttempts([]);
-        setAuthReady(true);
-        return;
-      }
+  const resolveUserSession = useCallback(async (user: typeof auth.currentUser, forceRefresh = false) => {
+    const seq = ++sessionSeqRef.current;
 
-      const info = {
-        uid: user.uid,
-        email: user.email || '',
-        displayName: user.displayName || '',
-        emailVerified: Boolean(user.emailVerified),
-      };
-      setFirebaseUser(info);
+    if (!user) {
+      forcedReloadUidRef.current = null;
+      setFirebaseUser(null);
+      setProfile(null);
+      setIsAdmin(false);
+      setAdminEmailNeedsVerification(false);
+      setProgress([]);
+      setResults([]);
+      setChallengeAttempts([]);
+      setAuthReady(true);
+      return;
+    }
 
+    const normalizedAdminEmail = ADMIN_EMAIL.trim().toLowerCase();
+    const initialEmail = (user.email || '').trim().toLowerCase();
+    const isAdminCandidate = initialEmail === normalizedAdminEmail;
+
+    // Force fresh server reload + ID token at most ONCE per UID when restored as unverified admin candidate
+    // (fixes stale IndexedDB auth cache differences between Chrome and Edge without causing an onIdTokenChanged loop).
+    const shouldForceRefresh =
+      forceRefresh ||
+      (isAdminCandidate && !user.emailVerified && forcedReloadUidRef.current !== user.uid);
+
+    if (shouldForceRefresh) {
+      forcedReloadUidRef.current = user.uid;
       try {
-        const [userProfile, hasAdminDoc] = await Promise.all([
-          ensureUserProfile(info.uid, info.email, info.displayName, 'PT-PT', readInitialTheme()),
-          checkAdminDocExists(info.uid),
-        ]);
+        await user.reload();
+      } catch {
+        // Keep current user snapshot if offline
+      }
+      if (seq !== sessionSeqRef.current) return;
+    }
+
+    let claimEmail = '';
+    let claimEmailVerified = false;
+    let tokenResultLoaded = false;
+    try {
+      let tokenResult = await getIdTokenResult(user, shouldForceRefresh);
+      if (seq !== sessionSeqRef.current) return;
+      tokenResultLoaded = true;
+      claimEmail = typeof tokenResult.claims.email === 'string'
+        ? tokenResult.claims.email.trim().toLowerCase()
+        : '';
+      claimEmailVerified = tokenResult.claims.email_verified === true;
+
+      // If the user object reports verified email but the cached ID token is stale,
+      // refresh the token once so claims match firestore.rules.
+      if (
+        !shouldForceRefresh &&
+        isAdminCandidate &&
+        user.emailVerified &&
+        !claimEmailVerified &&
+        forcedReloadUidRef.current !== user.uid
+      ) {
+        forcedReloadUidRef.current = user.uid;
+        tokenResult = await getIdTokenResult(user, true);
+        if (seq !== sessionSeqRef.current) return;
+        claimEmail = typeof tokenResult.claims.email === 'string'
+          ? tokenResult.claims.email.trim().toLowerCase()
+          : claimEmail;
+        claimEmailVerified = tokenResult.claims.email_verified === true;
+      }
+    } catch {
+      // Fallback to user object fields if offline
+    }
+
+    const effectiveEmail = (claimEmail || user.email || '').trim();
+    const matchesAdminEmailClaim = effectiveEmail.toLowerCase() === normalizedAdminEmail;
+    // Match firestore.rules strictly for ADMIN_EMAIL: require token email_verified claim when token loaded.
+    const effectiveVerified =
+      tokenResultLoaded && matchesAdminEmailClaim
+        ? claimEmailVerified
+        : Boolean(claimEmailVerified || user.emailVerified);
+    const info = {
+      uid: user.uid,
+      email: effectiveEmail,
+      displayName: user.displayName || '',
+      emailVerified: effectiveVerified,
+    };
+    setFirebaseUser(info);
+
+    // Run admin verification INDEPENDENTLY from ensureUserProfile so a slow/failing
+    // profile write never blocks or hides the Administration space.
+    const adminCheckPromise = checkAdminDocExists(info.uid)
+      .then((hasAdminDoc) => {
+        if (seq !== sessionSeqRef.current) return;
         const adminStatus = checkIsAdminUser(info.email, info.emailVerified, hasAdminDoc);
-        setProfile(userProfile);
         setIsAdmin(adminStatus);
+        const matchesAdminEmail = info.email.trim().toLowerCase() === normalizedAdminEmail;
+        setAdminEmailNeedsVerification(Boolean(matchesAdminEmail && !adminStatus));
+      })
+      .catch(() => {
+        if (seq !== sessionSeqRef.current) return;
+        const adminStatus = checkIsAdminUser(info.email, info.emailVerified, false);
+        setIsAdmin(adminStatus);
+        const matchesAdminEmail = info.email.trim().toLowerCase() === normalizedAdminEmail;
+        setAdminEmailNeedsVerification(Boolean(matchesAdminEmail && !adminStatus));
+      });
+
+    const profilePromise = ensureUserProfile(
+      info.uid,
+      info.email,
+      info.displayName,
+      'PT-PT',
+      readInitialTheme(),
+    )
+      .then((userProfile) => {
+        if (seq !== sessionSeqRef.current) return;
+        setProfile(userProfile);
         setTheme(userProfile.themePreference);
-      } catch (err) {
-        console.error('Error initializing user session:', err);
-      } finally {
+      })
+      .catch((err) => {
+        console.error('Error loading user profile:', err);
+      });
+
+    try {
+      await Promise.all([adminCheckPromise, profilePromise]);
+    } finally {
+      if (seq === sessionSeqRef.current) {
         setAuthReady(true);
       }
+    }
+  }, []);
+
+  const handleRecheckAdmin = useCallback(async () => {
+    if (!auth.currentUser) return;
+    setRecheckingAdmin(true);
+    try {
+      await resolveUserSession(auth.currentUser, true);
+    } finally {
+      setRecheckingAdmin(false);
+    }
+  }, [resolveUserSession]);
+
+  // Listen to Firebase Auth ID token changes (fires on restore, login, logout, and token refresh)
+  useEffect(() => {
+    const unsub = onIdTokenChanged(auth, (user) => {
+      void resolveUserSession(user, false);
     });
 
-    return () => unsub();
-  }, []);
+    return () => {
+      sessionSeqRef.current += 1;
+      unsub();
+    };
+  }, [resolveUserSession]);
 
   // Load Firestore data whenever auth or admin status settles
   useEffect(() => {
@@ -504,7 +619,27 @@ export default function App() {
           )}
 
           {/* Main Workspace Content */}
-          <main className="flex-1 p-6 sm:p-8 lg:p-10 max-w-6xl w-full mx-auto">
+          <main className="flex-1 p-6 sm:p-8 lg:p-10 max-w-6xl w-full mx-auto space-y-6">
+            {adminEmailNeedsVerification && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-xs sm:text-sm text-amber-900 dark:text-amber-100">
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+                  <span>
+                    Votre compte <strong>{ADMIN_EMAIL}</strong> est connecté, mais son adresse e-mail n’est pas marquée comme vérifiée sur cette session. Validez le lien de vérification reçu par e-mail ou reconnectez-vous avec Google pour afficher l’espace Administration.
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={recheckingAdmin}
+                  onClick={handleRecheckAdmin}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-[#131A24] border border-amber-300 dark:border-amber-700 rounded-lg hover:bg-amber-100/60 dark:hover:bg-amber-900/40 whitespace-nowrap shrink-0 cursor-pointer self-start sm:self-auto"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${recheckingAdmin ? 'animate-spin' : ''}`} />
+                  Revérifier
+                </button>
+              </div>
+            )}
+
             {view === 'dashboard' && (
               <DashboardView
                 profile={profile}
@@ -609,9 +744,9 @@ export default function App() {
               />
             )}
 
-            {view === 'admin' && isAdmin && profile && (
+            {view === 'admin' && isAdmin && firebaseUser && (
               <AdminView
-                adminUid={profile.uid}
+                adminUid={firebaseUser.uid}
                 categories={categories}
                 courses={courses}
                 modules={modules}

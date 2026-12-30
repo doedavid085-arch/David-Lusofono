@@ -76,6 +76,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     setLoading(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
+      await cred.user.reload().catch(() => {});
+      await cred.user.getIdToken(true).catch(() => {});
       await ensureUserProfile(
         cred.user.uid,
         cred.user.email || '',
@@ -102,6 +104,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     try {
       if (mode === 'login') {
         const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+        await cred.user.reload().catch(() => {});
+        await cred.user.getIdToken(true).catch(() => {});
         await ensureUserProfile(
           cred.user.uid,
           cred.user.email || email.trim(),
