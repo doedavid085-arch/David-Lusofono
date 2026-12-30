@@ -1,0 +1,6 @@
+{
+  "name": "DAVID LUSÓFONO",
+  "description": "Aprenda português. Evolua todos os dias. Plateforme moderne d'apprentissage du portugais européen (PT-PT) et brésilien (PT-BR), du niveau A1 à C2.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

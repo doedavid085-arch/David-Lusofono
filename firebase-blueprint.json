@@ -1,0 +1,205 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil personnel de l'apprenant (PII strictement restreint au propriétaire et à l'administrateur).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "preferredVariant": { "type": "string", "enum": ["PT-PT", "PT-BR"] },
+        "currentLevel": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "dailyGoalLessons": { "type": "integer" },
+        "themePreference": { "type": "string", "enum": ["light", "dark"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "preferredVariant", "currentLevel", "dailyGoalLessons", "themePreference", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Registre des comptes administrateurs autorisés.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "grantedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "grantedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Cours structuré par niveau CECRL (A1 à C2) et variante linguistique.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 800 },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
+        "order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "description", "level", "variant", "order", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "CourseModule": {
+      "title": "CourseModule",
+      "description": "Module thématique à l'intérieur d'un cours.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "description": { "type": "string", "maxLength": 500 },
+        "order": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "title", "description", "order", "published", "createdAt", "updatedAt"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Leçon complète incluant explications, règles grammaticales, vocabulaire, exemples et vidéo.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "moduleId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "summary": { "type": "string", "maxLength": 500 },
+        "order": { "type": "integer" },
+        "durationMinutes": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "videoUrl": { "type": "string", "maxLength": 500 },
+        "explanation": { "type": "string", "maxLength": 8000 },
+        "grammarRules": { "type": "string", "maxLength": 5000 },
+        "vocabulary": { "type": "array" },
+        "examples": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "moduleId", "level", "variant", "title", "summary", "order", "durationMinutes", "published", "videoUrl", "explanation", "grammarRules", "vocabulary", "examples", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Exercise": {
+      "title": "Exercise",
+      "description": "Exercice interactif rattaché à une leçon (QCM, traduction, phrase à compléter, correction).",
+      "type": "object",
+      "properties": {
+        "lessonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "variant": { "type": "string", "enum": ["PT-PT", "PT-BR", "BOTH"] },
+        "type": { "type": "string", "enum": ["qcm", "translation", "fill_blank", "error_correction"] },
+        "order": { "type": "integer" },
+        "prompt": { "type": "string", "minLength": 2, "maxLength": 600 },
+        "sentenceWithGap": { "type": "string", "maxLength": 400 },
+        "options": { "type": "array" },
+        "correctAnswer": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "acceptedAnswers": { "type": "array" },
+        "explanation": { "type": "string", "maxLength": 1000 },
+        "points": { "type": "integer" },
+        "published": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lessonId", "courseId", "level", "variant", "type", "order", "prompt", "sentenceWithGap", "options", "correctAnswer", "acceptedAnswers", "explanation", "points", "published", "createdBy", "createdAt", "updatedAt"]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Progression individuelle d'un apprenant sur une leçon donnée.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "variant": { "type": "string", "enum": ["PT-PT", "PT-BR"] },
+        "lessonTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "status": { "type": "string", "enum": ["started", "completed"] },
+        "lastScore": { "type": "integer" },
+        "bestScore": { "type": "integer" },
+        "completedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "lessonId", "courseId", "level", "variant", "lessonTitle", "status", "lastScore", "bestScore", "createdAt", "updatedAt"]
+    },
+    "ExerciseResult": {
+      "title": "ExerciseResult",
+      "description": "Résultat d'une session d'évaluation enregistrée pour un apprenant.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "level": { "type": "string", "enum": ["A1", "A2", "B1", "B2", "C1", "C2"] },
+        "lessonTitle": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "scorePercent": { "type": "integer" },
+        "pointsEarned": { "type": "integer" },
+        "pointsTotal": { "type": "integer" },
+        "correctCount": { "type": "integer" },
+        "totalQuestions": { "type": "integer" },
+        "dateKey": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "lessonId", "courseId", "level", "lessonTitle", "scorePercent", "pointsEarned", "pointsTotal", "correctCount", "totalQuestions", "dateKey", "createdAt"]
+    },
+    "SupportThread": {
+      "title": "SupportThread",
+      "description": "Structure préparatoire pour la future messagerie interne entre l'apprenant et David.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "status": { "type": "string", "enum": ["open", "answered", "closed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "subject", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profils personnels des apprenants (lecture/écriture propriétaire ou admin)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Registre des administrateurs autorisés."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Catalogue des cours CECRL (publics si publiés, gestion complète par admin)."
+    },
+    "/courses/{courseId}/modules/{moduleId}": {
+      "schema": { "$ref": "#/entities/CourseModule" },
+      "description": "Modules d'un cours."
+    },
+    "/lessons/{lessonId}": {
+      "schema": { "$ref": "#/entities/Lesson" },
+      "description": "Leçons de portugais (PT-PT, PT-BR ou BOTH)."
+    },
+    "/exercises/{exerciseId}": {
+      "schema": { "$ref": "#/entities/Exercise" },
+      "description": "Exercices interactifs liés aux leçons."
+    },
+    "/progress/{progressId}": {
+      "schema": { "$ref": "#/entities/LessonProgress" },
+      "description": "Progression par apprenant et par leçon."
+    },
+    "/results/{resultId}": {
+      "schema": { "$ref": "#/entities/ExerciseResult" },
+      "description": "Historique des évaluations et notes des apprenants."
+    },
+    "/supportThreads/{threadId}": {
+      "schema": { "$ref": "#/entities/SupportThread" },
+      "description": "Structure réservée à la future messagerie interne."
+    }
+  }
+}
