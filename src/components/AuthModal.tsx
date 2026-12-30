@@ -1,5 +1,19 @@
-import React, { useState } from 'react';
-import { X, Mail, Lock, User, AlertCircle, CheckCircle2, Loader2 } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  X,
+  Mail,
+  Lock,
+  User,
+  AlertCircle,
+  CheckCircle2,
+  Loader2,
+  Eye,
+  EyeOff,
+  ArrowRight,
+  UserPlus,
+  LogIn,
+  RefreshCw,
+} from 'lucide-react';
 import {
   auth,
   createUserWithEmailAndPassword,
@@ -8,91 +22,247 @@ import {
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   updateProfile,
 } from '../lib/firebase';
+import {
+  clearPendingGoogleRedirect,
+  extractAuthErrorCode,
+  extractAuthErrorEmail,
+  isInAppBrowser,
+  isInsideIframe,
+  isPopupBlockedOrUnsupported,
+  mapFirebaseAuthError,
+  savePendingGoogleRedirect,
+} from '../lib/authHelpers';
 import { ensureUserProfile } from '../lib/dataService';
 import type { ThemeMode, VariantChoice } from '../types';
 
+export type AuthModalInitialMode = 'choice' | 'login' | 'register';
+type AuthModalMode = 'choice' | 'login' | 'register' | 'reset' | 'verify-email';
+
 interface AuthModalProps {
   open: boolean;
-  initialMode: 'login' | 'register';
+  initialMode: AuthModalInitialMode;
+  initialError?: string;
   theme: ThemeMode;
   onClose: () => void;
   onSuccess: () => void;
 }
 
-function mapFirebaseAuthError(code: string): string {
-  switch (code) {
-    case 'auth/invalid-credential':
-    case 'auth/wrong-password':
-    case 'auth/user-not-found':
-      return 'Adresse e-mail ou mot de passe incorrect.';
-    case 'auth/email-already-in-use':
-      return 'Un compte existe déjà avec cette adresse e-mail.';
-    case 'auth/weak-password':
-      return 'Le mot de passe doit contenir au moins 6 caractères.';
-    case 'auth/invalid-email':
-      return 'Veuillez saisir une adresse e-mail valide.';
-    case 'auth/popup-closed-by-user':
-      return 'La fenêtre de connexion Google a été fermée avant la fin.';
-    case 'auth/operation-not-allowed':
-      return 'Activez Email/Password dans la console Firebase (Authentication → Sign-in method), ou connectez-vous directement avec Google.';
-    case 'auth/too-many-requests':
-      return 'Trop de tentatives. Patientez quelques instants avant de réessayer.';
-    default:
-      return 'Impossible de finaliser l’authentification pour le moment.';
-  }
-}
+const GoogleLogo: React.FC = () => (
+  <svg
+    className="w-4 h-4 shrink-0"
+    viewBox="0 0 24 24"
+    aria-hidden="true"
+  >
+    <path
+      fill="#4285F4"
+      d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z"
+    />
+    <path
+      fill="#34A853"
+      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z"
+    />
+    <path
+      fill="#FBBC05"
+      d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z"
+    />
+    <path
+      fill="#EA4335"
+      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09c.95-2.85 3.6-4.96 6.73-4.96z"
+    />
+  </svg>
+);
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   open,
   initialMode,
+  initialError = '',
   theme,
   onClose,
   onSuccess,
 }) => {
-  const [mode, setMode] = useState<'login' | 'register' | 'reset'>(initialMode);
-  const [displayName, setDisplayName] = useState('');
+  const [mode, setMode] = useState<AuthModalMode>(initialMode);
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [preferredVariant, setPreferredVariant] = useState<VariantChoice>('PT-PT');
+
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [showRedirectFallback, setShowRedirectFallback] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
 
-  React.useEffect(() => {
-    if (open) {
+  const [registeredEmail, setRegisteredEmail] = useState('');
+  const [verificationSent, setVerificationSent] = useState(true);
+  const [signupProfileWarning, setSignupProfileWarning] = useState('');
+  const [resendingEmail, setResendingEmail] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  const wasOpenRef = useRef(false);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
       setMode(initialMode);
-      setError('');
+      setError(initialError);
       setInfo('');
+      setShowRedirectFallback(false);
+      setShowPassword(false);
+      setShowConfirmPassword(false);
+      setSignupProfileWarning('');
+      setResendCooldown(0);
     }
-  }, [open, initialMode]);
+    wasOpenRef.current = open;
+  }, [open, initialMode, initialError]);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setInterval(() => {
+      setResendCooldown((prev) => (prev <= 1 ? 0 : prev - 1));
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [resendCooldown]);
+
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !loading && !googleLoading) {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [open, loading, googleLoading, onClose]);
 
   if (!open) return null;
+
+  const isBusy = loading || googleLoading;
+
+  const switchMode = (nextMode: AuthModalMode) => {
+    if (isBusy) return;
+    setMode(nextMode);
+    setError('');
+    setInfo('');
+    setShowRedirectFallback(false);
+  };
+
+  const startGoogleRedirect = async () => {
+    setError('');
+    setInfo('Redirection sécurisée vers Google en cours…');
+    setGoogleLoading(true);
+    try {
+      auth.languageCode = 'fr';
+      savePendingGoogleRedirect(preferredVariant);
+      await signInWithRedirect(auth, googleProvider);
+      // Browser navigates away on success.
+    } catch (err: unknown) {
+      clearPendingGoogleRedirect();
+      const code = extractAuthErrorCode(err);
+      const extraEmail = extractAuthErrorEmail(err);
+      setInfo('');
+      setError(mapFirebaseAuthError(code, 'google', extraEmail));
+      setGoogleLoading(false);
+    }
+  };
 
   const handleGoogleSignIn = async () => {
     setError('');
     setInfo('');
-    setLoading(true);
+    setShowRedirectFallback(false);
+
+    const insideIframe = isInsideIframe();
+    // On mobile in-app browsers (WhatsApp, Instagram, Facebook...) popups routinely fail.
+    if (isInAppBrowser() && !insideIframe) {
+      await startGoogleRedirect();
+      return;
+    }
+
+    setGoogleLoading(true);
+    let signedInUser: typeof auth.currentUser = null;
     try {
+      auth.languageCode = 'fr';
       const cred = await signInWithPopup(auth, googleProvider);
-      await cred.user.reload().catch(() => {});
-      await cred.user.getIdToken(true).catch(() => {});
+      signedInUser = cred.user;
+    } catch (err: unknown) {
+      const code = extractAuthErrorCode(err);
+      const extraEmail = extractAuthErrorEmail(err);
+
+      if (isPopupBlockedOrUnsupported(code)) {
+        if (!insideIframe) {
+          setGoogleLoading(false);
+          await startGoogleRedirect();
+          return;
+        }
+        setError(
+          'La fenêtre pop-up Google est bloquée dans cet aperçu intégré. Autorisez les fenêtres pop-up ou ouvrez l’application dans un onglet complet pour vous connecter avec Google.',
+        );
+        setGoogleLoading(false);
+        return;
+      }
+
+      if (code !== 'auth/popup-closed-by-user' && !insideIframe) {
+        setShowRedirectFallback(true);
+      }
+      setError(mapFirebaseAuthError(code, 'google', extraEmail));
+      setGoogleLoading(false);
+      return;
+    }
+
+    // Google authentication succeeded — handle profile loading separately so
+    // a transient Firestore issue is never misreported as a Google Auth error.
+    try {
+      await signedInUser.reload().catch(() => {});
+      await signedInUser.getIdToken(true).catch(() => {});
       await ensureUserProfile(
-        cred.user.uid,
-        cred.user.email || '',
-        cred.user.displayName || 'Apprenant',
+        signedInUser.uid,
+        signedInUser.email || '',
+        signedInUser.displayName || 'Apprenant',
         preferredVariant,
         theme,
       );
       onSuccess();
       onClose();
-    } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
-      setError(mapFirebaseAuthError(code));
+    } catch (profileErr) {
+      console.error('Profile sync error after Google sign-in:', profileErr);
+      setError(
+        'Votre connexion Google a réussi, mais le chargement de votre profil a rencontré un problème. Veuillez actualiser la page ou accéder à votre tableau de bord.',
+      );
+      onSuccess();
+      onClose();
     } finally {
-      setLoading(false);
+      setGoogleLoading(false);
+    }
+  };
+
+  const handleResendSignupVerification = async () => {
+    const user = auth.currentUser;
+    if (!user || resendingEmail || resendCooldown > 0) return;
+    setResendingEmail(true);
+    setError('');
+    setInfo('');
+    try {
+      auth.languageCode = 'fr';
+      await sendEmailVerification(user);
+      setVerificationSent(true);
+      setResendCooldown(60);
+      setInfo(
+        `Un nouvel e-mail de vérification a été envoyé à ${registeredEmail || user.email}. Pensez à vérifier vos courriers indésirables (spams).`,
+      );
+    } catch (err: unknown) {
+      const code = extractAuthErrorCode(err);
+      setError(
+        code === 'auth/too-many-requests'
+          ? 'Un e-mail de vérification vient déjà d’être envoyé. Patientez quelques minutes avant de réessayer.'
+          : 'Impossible de renvoyer l’e-mail de vérification pour le moment. Réessayez dans quelques instants.',
+      );
+    } finally {
+      setResendingEmail(false);
     }
   };
 
@@ -100,115 +270,387 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setError('');
     setInfo('');
-    setLoading(true);
-    try {
-      if (mode === 'login') {
-        const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-        await cred.user.reload().catch(() => {});
-        await cred.user.getIdToken(true).catch(() => {});
-        await ensureUserProfile(
-          cred.user.uid,
-          cred.user.email || email.trim(),
-          cred.user.displayName || 'Apprenant',
-          preferredVariant,
-          theme,
-        );
-        onSuccess();
-        onClose();
-      } else if (mode === 'register') {
-        if (displayName.trim().length < 2) {
-          setError('Veuillez indiquer votre prénom ou nom complet.');
-          setLoading(false);
-          return;
-        }
-        const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-        await updateProfile(cred.user, { displayName: displayName.trim() });
-        await ensureUserProfile(
-          cred.user.uid,
-          cred.user.email || email.trim(),
-          displayName.trim(),
-          preferredVariant,
-          theme,
-        );
-        try {
-          await sendEmailVerification(cred.user);
-        } catch {
-          // Non-blocking
-        }
-        onSuccess();
-        onClose();
-      } else {
-        await sendPasswordResetEmail(auth, email.trim());
-        setInfo('Un e-mail de réinitialisation a été envoyé si ce compte existe.');
+
+    const cleanEmail = email.trim();
+
+    if (mode === 'register') {
+      const cleanFirst = firstName.trim();
+      const cleanLast = lastName.trim();
+      if (!cleanFirst || !cleanLast) {
+        setError('Veuillez saisir votre prénom et votre nom.');
+        return;
       }
-    } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err && 'code' in err ? String((err as { code: unknown }).code) : '';
-      setError(mapFirebaseAuthError(code));
-    } finally {
+      if (cleanFirst.length + cleanLast.length < 2) {
+        setError('Veuillez saisir un prénom et un nom valides.');
+        return;
+      }
+      if (password.length < 6) {
+        setError('Le mot de passe doit contenir au moins 6 caractères.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Les deux mots de passe ne correspondent pas.');
+        return;
+      }
+
+      setLoading(true);
+      let createdUser: typeof auth.currentUser = null;
+      const fullName = `${cleanFirst} ${cleanLast}`.trim();
+      try {
+        auth.languageCode = 'fr';
+        const cred = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        createdUser = cred.user;
+      } catch (err: unknown) {
+        const code = extractAuthErrorCode(err);
+        setError(mapFirebaseAuthError(code, 'email'));
+        setLoading(false);
+        return;
+      }
+
+      // Account creation succeeded: update profile, create Firestore doc, send verification email.
+      let emailSentOk = false;
+      try {
+        await updateProfile(createdUser, { displayName: fullName });
+      } catch (profileNameErr) {
+        console.error('Could not update displayName:', profileNameErr);
+      }
+
+      try {
+        await ensureUserProfile(
+          createdUser.uid,
+          createdUser.email || cleanEmail,
+          fullName,
+          preferredVariant,
+          theme,
+        );
+        setSignupProfileWarning('');
+      } catch (profileErr) {
+        console.error('Could not create Firestore user profile:', profileErr);
+        setSignupProfileWarning(
+          'Votre compte est créé, mais la synchronisation initiale de votre profil a pris plus de temps que prévu. Elle se terminera automatiquement à l’ouverture de votre espace.',
+        );
+      }
+
+      try {
+        auth.languageCode = 'fr';
+        await sendEmailVerification(createdUser);
+        emailSentOk = true;
+        setResendCooldown(60);
+      } catch (verifyErr) {
+        console.error('Could not send verification email:', verifyErr);
+        emailSentOk = false;
+      }
+
+      setRegisteredEmail(createdUser.email || cleanEmail);
+      setVerificationSent(emailSentOk);
+      setPassword('');
+      setConfirmPassword('');
+      setMode('verify-email');
       setLoading(false);
+      return;
+    }
+
+    if (mode === 'login') {
+      setLoading(true);
+      let signedInUser: typeof auth.currentUser = null;
+      try {
+        auth.languageCode = 'fr';
+        const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+        signedInUser = cred.user;
+      } catch (err: unknown) {
+        const code = extractAuthErrorCode(err);
+        setError(mapFirebaseAuthError(code, 'email'));
+        setLoading(false);
+        return;
+      }
+
+      try {
+        await signedInUser.reload().catch(() => {});
+        await signedInUser.getIdToken(true).catch(() => {});
+        await ensureUserProfile(
+          signedInUser.uid,
+          signedInUser.email || cleanEmail,
+          signedInUser.displayName || 'Apprenant',
+          preferredVariant,
+          theme,
+        );
+      } catch (profileErr) {
+        console.error('Profile sync error after email sign-in:', profileErr);
+      } finally {
+        setLoading(false);
+        onSuccess();
+        onClose();
+      }
+      return;
+    }
+
+    if (mode === 'reset') {
+      setLoading(true);
+      try {
+        auth.languageCode = 'fr';
+        await sendPasswordResetEmail(auth, cleanEmail);
+        setInfo(
+          'Un e-mail de réinitialisation a été envoyé si un compte correspond à cette adresse. Pensez à vérifier vos courriers indésirables.',
+        );
+      } catch (err: unknown) {
+        const code = extractAuthErrorCode(err);
+        setError(mapFirebaseAuthError(code, 'reset'));
+      } finally {
+        setLoading(false);
+      }
     }
   };
 
+  const passwordsMismatch =
+    mode === 'register' && confirmPassword.length > 0 && password !== confirmPassword;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 backdrop-blur-xs p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !isBusy) {
+          onClose();
+        }
+      }}
     >
-      <div className="relative w-full max-w-md bg-white dark:bg-[#131A24] border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8 shadow-xl">
+      <div className="relative w-full max-w-md max-h-[92vh] overflow-y-auto bg-white dark:bg-[#131A24] border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-7 shadow-xl">
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+          disabled={isBusy}
+          className="absolute top-4 right-4 sm:top-5 sm:right-5 p-1.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer disabled:opacity-50"
           aria-label="Fermer"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="mb-6">
+        <div className="mb-5 pr-7">
           <p className="font-display text-xs font-semibold tracking-wider text-[#1B4D89] dark:text-[#60A5FA] mb-1">
             DAVID LUSÓFONO
           </p>
-          <h2 id="auth-modal-title" className="font-display text-2xl font-semibold text-slate-900 dark:text-slate-50">
-            {mode === 'login' && 'Connexion à votre espace'}
-            {mode === 'register' && 'Créer votre compte'}
+          <h2
+            id="auth-modal-title"
+            className="font-display text-2xl font-semibold text-slate-900 dark:text-slate-50"
+          >
+            {mode === 'choice' && 'Bienvenue sur votre espace'}
+            {mode === 'login' && 'Se connecter'}
+            {mode === 'register' && 'Créer un compte'}
             {mode === 'reset' && 'Mot de passe oublié'}
+            {mode === 'verify-email' && 'Vérifiez votre e-mail'}
           </h2>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-            {mode === 'login' && 'Retrouvez vos cours, défis, notes et progression synchronisés.'}
-            {mode === 'register' && 'Sauvegardez votre progression sur tous vos appareils.'}
+            {mode === 'choice' &&
+              'Choisissez comment vous souhaitez commencer votre apprentissage.'}
+            {mode === 'login' &&
+              'Retrouvez vos cours, défis, notes et progression synchronisés.'}
+            {mode === 'register' &&
+              'Sauvegardez votre progression sur téléphone et ordinateur.'}
             {mode === 'reset' && 'Recevez un lien sécurisé par e-mail.'}
+            {mode === 'verify-email' &&
+              'Votre compte a bien été créé. Une dernière étape pour sécuriser votre adresse.'}
           </p>
         </div>
 
+        {(mode === 'login' || mode === 'register') && (
+          <div
+            className="grid grid-cols-2 gap-1 p-1 mb-5 bg-slate-100 dark:bg-[#0F151E] rounded-lg border border-slate-200 dark:border-slate-800"
+            role="tablist"
+            aria-label="Choix du mode d’authentification"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'register'}
+              disabled={isBusy}
+              onClick={() => switchMode('register')}
+              className={`py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer ${
+                mode === 'register'
+                  ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Créer un compte
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
+              disabled={isBusy}
+              onClick={() => switchMode('login')}
+              className={`py-2 text-xs sm:text-sm font-medium rounded-md transition-colors cursor-pointer ${
+                mode === 'login'
+                  ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+              }`}
+            >
+              Se connecter
+            </button>
+          </div>
+        )}
+
         {error && (
-          <div className="mb-4 flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-200">
+          <div
+            role="alert"
+            className="mb-4 flex items-start gap-2.5 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-200"
+          >
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         {info && (
-          <div className="mb-4 flex items-start gap-2.5 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-xs text-emerald-800 dark:text-emerald-200">
+          <div
+            role="status"
+            className="mb-4 flex items-start gap-2.5 p-3 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60 text-xs text-emerald-800 dark:text-emerald-200"
+          >
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{info}</span>
           </div>
         )}
 
-        {mode !== 'reset' && (
-          <>
+        {mode === 'choice' && (
+          <div className="space-y-3">
             <button
               type="button"
-              disabled={loading}
-              onClick={handleGoogleSignIn}
-              className="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-[#1A2433] border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-[#223045] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+              onClick={() => switchMode('register')}
+              className="w-full text-left p-4 rounded-xl border border-[#1B4D89]/30 dark:border-[#60A5FA]/30 bg-[#F0F5FB] dark:bg-[#1B4D89]/15 hover:border-[#1B4D89] dark:hover:border-[#60A5FA] transition-colors flex items-center justify-between gap-4 cursor-pointer group"
             >
-              Continuer avec Google
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-[#1B4D89] text-white shrink-0 mt-0.5">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
+                    Créer un compte
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300 mt-0.5">
+                    Nouveau ici ? Inscrivez-vous par e-mail ou avec Google pour suivre vos progrès.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA] shrink-0 group-hover:translate-x-0.5 transition-transform" />
             </button>
 
-            <div className="my-5 flex items-center gap-3 text-xs text-slate-400">
+            <button
+              type="button"
+              onClick={() => switchMode('login')}
+              className="w-full text-left p-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F151E] hover:border-[#1B4D89]/60 dark:hover:border-[#60A5FA]/60 transition-colors flex items-center justify-between gap-4 cursor-pointer group"
+            >
+              <div className="flex items-start gap-3">
+                <div className="p-2 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 shrink-0 mt-0.5">
+                  <LogIn className="w-4 h-4" />
+                </div>
+                <div>
+                  <p className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
+                    Se connecter
+                  </p>
+                  <p className="text-xs text-slate-600 dark:text-slate-400 mt-0.5">
+                    Déjà inscrit ? Reprenez vos cours avec votre e-mail ou votre compte Google.
+                  </p>
+                </div>
+              </div>
+              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#1B4D89] dark:group-hover:text-[#60A5FA] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+            </button>
+          </div>
+        )}
+
+        {mode === 'verify-email' && (
+          <div className="space-y-4">
+            <div className="p-4 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900/60 space-y-2">
+              <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 font-medium text-sm">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>Inscription réussie</span>
+              </div>
+              <p className="text-xs text-emerald-900 dark:text-emerald-100 leading-relaxed">
+                {verificationSent ? (
+                  <>
+                    Un e-mail de confirmation a été envoyé à{' '}
+                    <strong className="break-all">{registeredEmail}</strong>. Ouvrez votre boîte
+                    de réception (et pensez à vérifier les courriers indésirables / spams), puis
+                    cliquez sur le lien pour valider votre adresse.
+                  </>
+                ) : (
+                  <>
+                    Votre compte <strong className="break-all">{registeredEmail}</strong> est créé,
+                    mais l’e-mail de confirmation n’a pas pu être envoyé automatiquement. Cliquez
+                    ci-dessous pour réessayer l’envoi.
+                  </>
+                )}
+              </p>
+            </div>
+
+            {signupProfileWarning && (
+              <div className="flex items-start gap-2 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-100">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{signupProfileWarning}</span>
+              </div>
+            )}
+
+            <div className="space-y-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  onSuccess();
+                  onClose();
+                }}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer"
+              >
+                Accéder à mon espace
+                <ArrowRight className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                disabled={resendingEmail || resendCooldown > 0}
+                onClick={handleResendSignupVerification}
+                className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {resendingEmail ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                {resendCooldown > 0
+                  ? `Renvoyer l’e-mail (${resendCooldown} s)`
+                  : 'Renvoyer l’e-mail de vérification'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {(mode === 'login' || mode === 'register') && (
+          <>
+            <div className="space-y-2">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={handleGoogleSignIn}
+                className="w-full flex items-center justify-center gap-2.5 px-4 py-2.5 text-sm font-medium text-slate-800 dark:text-slate-100 bg-white dark:bg-[#1A2433] border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-[#223045] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+              >
+                {googleLoading ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#1B4D89] dark:text-[#60A5FA]" />
+                ) : (
+                  <GoogleLogo />
+                )}
+                {mode === 'register' ? 'S’inscrire avec Google' : 'Se connecter avec Google'}
+              </button>
+
+              {showRedirectFallback && !isInsideIframe() && (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={startGoogleRedirect}
+                  className="w-full text-center text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer disabled:opacity-60 py-1"
+                >
+                  Problème de fenêtre pop-up ? Essayer avec la redirection Google
+                </button>
+              )}
+            </div>
+
+            <div className="my-4 flex items-center gap-3 text-xs text-slate-400">
               <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
               <span>ou par e-mail</span>
               <div className="flex-1 h-px bg-slate-200 dark:bg-slate-800" />
@@ -216,114 +658,249 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {mode === 'register' && (
-            <div className="relative">
-              <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Nom complet"
-                className="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-              />
-            </div>
-          )}
-
-          <div className="relative">
-            <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="vous@exemple.com"
-              className="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
-            />
-          </div>
-
-          {mode !== 'reset' && (
-            <div>
-              <div className="flex justify-end mb-1">
-                {mode === 'login' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMode('reset');
-                      setError('');
-                    }}
-                    className="text-xs text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer"
+        {(mode === 'login' || mode === 'register' || mode === 'reset') && (
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            {mode === 'register' && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label
+                    htmlFor="auth-first-name"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
                   >
-                    Mot de passe oublié ?
-                  </button>
-                )}
+                    Prénom
+                  </label>
+                  <div className="relative">
+                    <User className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="auth-first-name"
+                      type="text"
+                      required
+                      autoComplete="given-name"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="Ex. David"
+                      className="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D89]/40"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="auth-last-name"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Nom
+                  </label>
+                  <input
+                    id="auth-last-name"
+                    type="text"
+                    required
+                    autoComplete="family-name"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    placeholder="Ex. Silva"
+                    className="w-full px-3 py-2.5 text-sm bg-white dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D89]/40"
+                  />
+                </div>
               </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="auth-email"
+                className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+              >
+                Adresse e-mail
+              </label>
               <div className="relative">
-                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Mail className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  id="auth-email"
+                  type="email"
                   required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mot de passe (6 car. min)"
-                  className="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+                  autoComplete="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="vous@exemple.com"
+                  className="w-full pl-9 pr-3 py-2.5 text-sm bg-white dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D89]/40"
                 />
               </div>
             </div>
-          )}
 
-          {mode === 'register' && (
-            <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-[#0F151E] rounded-lg border border-slate-200 dark:border-slate-800">
-              {(['PT-PT', 'PT-BR'] as VariantChoice[]).map((v) => (
+            {mode !== 'reset' && (
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label
+                    htmlFor="auth-password"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
+                  >
+                    Mot de passe
+                  </label>
+                  {mode === 'login' && (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      onClick={() => switchMode('reset')}
+                      className="text-xs text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                    >
+                      Mot de passe oublié ?
+                    </button>
+                  )}
+                </div>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    minLength={6}
+                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Mot de passe (6 car. min)"
+                    className="w-full pl-9 pr-10 py-2.5 text-sm bg-white dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D89]/40"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((v) => !v)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    aria-label={
+                      showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'
+                    }
+                  >
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {mode === 'register' && (
+              <>
+                <div>
+                  <label
+                    htmlFor="auth-confirm-password"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1"
+                  >
+                    Confirmer le mot de passe
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      id="auth-confirm-password"
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      autoComplete="new-password"
+                      value={confirmPassword}
+                      onChange={(e) => setConfirmPassword(e.target.value)}
+                      placeholder="Saisissez à nouveau le mot de passe"
+                      className={`w-full pl-9 pr-10 py-2.5 text-sm bg-white dark:bg-[#0F151E] border rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1B4D89]/40 ${
+                        passwordsMismatch
+                          ? 'border-rose-400 dark:border-rose-600'
+                          : 'border-slate-300 dark:border-slate-700'
+                      }`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowConfirmPassword((v) => !v)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                      aria-label={
+                        showConfirmPassword
+                          ? 'Masquer la confirmation'
+                          : 'Afficher la confirmation'
+                      }
+                    >
+                      {showConfirmPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                  {passwordsMismatch && (
+                    <p className="mt-1 text-xs text-rose-600 dark:text-rose-400">
+                      Les deux mots de passe ne correspondent pas.
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <span className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                    Variante préférée
+                  </span>
+                  <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 dark:bg-[#0F151E] rounded-lg border border-slate-200 dark:border-slate-800">
+                    {(['PT-PT', 'PT-BR'] as VariantChoice[]).map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        onClick={() => setPreferredVariant(v)}
+                        className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
+                          preferredVariant === v
+                            ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
+                            : 'text-slate-600 dark:text-slate-400'
+                        }`}
+                      >
+                        {v === 'PT-PT' ? 'Portugais européen' : 'Portugais brésilien'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+
+            <button
+              type="submit"
+              disabled={isBusy}
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer disabled:opacity-60"
+            >
+              {loading && <Loader2 className="w-4 h-4 animate-spin" />}
+              {mode === 'login' && 'Se connecter'}
+              {mode === 'register' && 'Créer mon compte'}
+              {mode === 'reset' && 'Envoyer le lien'}
+            </button>
+          </form>
+        )}
+
+        {(mode === 'reset' || mode === 'login' || mode === 'register') && (
+          <div className="mt-4 text-center text-xs text-slate-500">
+            {mode === 'reset' && (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => switchMode('login')}
+                className="font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer"
+              >
+                Retour à la connexion
+              </button>
+            )}
+            {mode === 'login' && (
+              <span>
+                Pas encore de compte ?{' '}
                 <button
-                  key={v}
                   type="button"
-                  onClick={() => setPreferredVariant(v)}
-                  className={`py-2 text-xs font-medium rounded-md transition-colors cursor-pointer ${
-                    preferredVariant === v
-                      ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
-                      : 'text-slate-600 dark:text-slate-400'
-                  }`}
+                  disabled={isBusy}
+                  onClick={() => switchMode('register')}
+                  className="font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer"
                 >
-                  {v === 'PT-PT' ? 'Portugais européen' : 'Portugais brésilien'}
+                  Créer un compte
                 </button>
-              ))}
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer disabled:opacity-60"
-          >
-            {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            {mode === 'login' && 'Se connecter'}
-            {mode === 'register' && 'Créer mon compte'}
-            {mode === 'reset' && 'Envoyer le lien'}
-          </button>
-        </form>
-
-        <div className="mt-5 text-center text-xs text-slate-500">
-          {mode === 'login' ? (
-            <button
-              type="button"
-              onClick={() => setMode('register')}
-              className="font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer"
-            >
-              Créer un compte
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={() => setMode('login')}
-              className="font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer"
-            >
-              Retour à la connexion
-            </button>
-          )}
-        </div>
+              </span>
+            )}
+            {mode === 'register' && (
+              <span>
+                Vous avez déjà un compte ?{' '}
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => switchMode('login')}
+                  className="font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline cursor-pointer"
+                >
+                  Se connecter
+                </button>
+              </span>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

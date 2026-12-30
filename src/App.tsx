@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
-import { AuthModal } from './components/AuthModal';
+import { AuthModal, type AuthModalInitialMode } from './components/AuthModal';
 import { DashboardView } from './components/DashboardView';
 import { CoursesView } from './components/CoursesView';
 import { LessonPlayerView } from './components/LessonPlayerView';
@@ -35,10 +35,19 @@ import { SupportView } from './components/SupportView';
 import {
   auth,
   getIdTokenResult,
+  getRedirectResult,
   onIdTokenChanged,
   sendEmailVerification,
   signOut,
 } from './lib/firebase';
+import {
+  clearPendingGoogleRedirect,
+  extractAuthErrorCode,
+  extractAuthErrorEmail,
+  hasPendingGoogleRedirect,
+  isInsideIframe,
+  mapFirebaseAuthError,
+} from './lib/authHelpers';
 import {
   checkIsAdminUser,
   ensureUserProfile,
@@ -131,7 +140,13 @@ export default function App() {
   const recheckFeedbackPendingRef = useRef(false);
 
   const [authModalOpen, setAuthModalOpen] = useState(false);
-  const [authModalMode, setAuthModalMode] = useState<'login' | 'register'>('login');
+  const [authModalMode, setAuthModalMode] = useState<AuthModalInitialMode>('choice');
+  const [authModalInitialError, setAuthModalInitialError] = useState('');
+  const [redirectAuthBanner, setRedirectAuthBanner] = useState<{
+    type: 'error' | 'info' | 'success';
+    text: string;
+  } | null>(null);
+  const redirectHandledRef = useRef(false);
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -535,6 +550,79 @@ export default function App() {
     };
   }, [resolveUserSession]);
 
+  // Handle Google signInWithRedirect completion (mobile / popup-blocked browsers)
+  useEffect(() => {
+    if (redirectHandledRef.current) return;
+    redirectHandledRef.current = true;
+
+    const pendingBeforeCheck = hasPendingGoogleRedirect();
+    if (!pendingBeforeCheck && isInsideIframe()) {
+      return;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      try {
+        const result = await getRedirectResult(auth);
+        if (cancelled) return;
+
+        if (result?.user) {
+          const saved = clearPendingGoogleRedirect();
+          await result.user.reload().catch(() => {});
+          await result.user.getIdToken(true).catch(() => {});
+          try {
+            await ensureUserProfile(
+              result.user.uid,
+              result.user.email || '',
+              result.user.displayName || 'Apprenant',
+              saved.variant,
+              readInitialTheme(),
+            );
+            setRedirectAuthBanner(null);
+          } catch (profileErr) {
+            console.error('Profile sync error after Google redirect:', profileErr);
+            setRedirectAuthBanner({
+              type: 'info',
+              text: 'Votre connexion Google a réussi, mais la synchronisation de votre profil a pris plus de temps que prévu. Actualisez la page si nécessaire.',
+            });
+          }
+          await resolveUserSession(result.user, true);
+          if (!cancelled) {
+            setView('dashboard');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+          return;
+        }
+
+        if (pendingBeforeCheck) {
+          clearPendingGoogleRedirect();
+          if (typeof auth.authStateReady === 'function') {
+            await auth.authStateReady().catch(() => {});
+          }
+          if (!cancelled && !auth.currentUser) {
+            setRedirectAuthBanner({
+              type: 'info',
+              text: 'La redirection Google n’a pas pu être finalisée sur ce navigateur (parfois causé par la protection contre le pistage ou un domaine non autorisé). Réessayez avec Google ou connectez-vous par e-mail.',
+            });
+          }
+        }
+      } catch (err: unknown) {
+        clearPendingGoogleRedirect();
+        if (cancelled) return;
+        const code = extractAuthErrorCode(err);
+        const extraEmail = extractAuthErrorEmail(err);
+        setRedirectAuthBanner({
+          type: 'error',
+          text: mapFirebaseAuthError(code, 'google', extraEmail),
+        });
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [resolveUserSession]);
+
   // Load Firestore data whenever auth or admin status settles
   useEffect(() => {
     if (!authReady) return;
@@ -562,8 +650,9 @@ export default function App() {
     }).length;
   }, [polls]);
 
-  const openAuth = (mode: 'login' | 'register' = 'login') => {
+  const openAuth = (mode: AuthModalInitialMode = 'choice', initialError = '') => {
     setAuthModalMode(mode);
+    setAuthModalInitialError(initialError);
     setAuthModalOpen(true);
   };
 
@@ -638,13 +727,52 @@ export default function App() {
   return (
     <ErrorBoundary>
       {view === 'landing' ? (
-        <LandingPage
-          theme={theme}
-          onToggleTheme={toggleTheme}
-          isAuthenticated={isAuthenticated}
-          onOpenAuth={openAuth}
-          onEnterWorkspace={handleEnterWorkspace}
-        />
+        <>
+          {redirectAuthBanner && (
+            <div
+              role={redirectAuthBanner.type === 'error' ? 'alert' : 'status'}
+              className={`border-b px-4 py-3 text-xs sm:text-sm ${
+                redirectAuthBanner.type === 'error'
+                  ? 'bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-900 text-rose-900 dark:text-rose-100'
+                  : 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-100'
+              }`}
+            >
+              <div className="max-w-6xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-start gap-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{redirectAuthBanner.text}</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRedirectAuthBanner(null);
+                      openAuth('login');
+                    }}
+                    className="px-3 py-1 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-md cursor-pointer"
+                  >
+                    Réessayer
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setRedirectAuthBanner(null)}
+                    aria-label="Fermer le message"
+                    className="p-1 opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+          <LandingPage
+            theme={theme}
+            onToggleTheme={toggleTheme}
+            isAuthenticated={Boolean(firebaseUser)}
+            onOpenAuth={(mode) => openAuth(mode)}
+            onEnterWorkspace={handleEnterWorkspace}
+          />
+        </>
       ) : (
         <div className="min-h-screen bg-[#FAFBFD] dark:bg-[#0B1017] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
           {/* Desktop Sidebar */}
@@ -807,6 +935,29 @@ export default function App() {
 
           {/* Main Workspace Content */}
           <main className="flex-1 p-6 sm:p-8 lg:p-10 max-w-6xl w-full mx-auto space-y-6">
+            {redirectAuthBanner && (
+              <div
+                role={redirectAuthBanner.type === 'error' ? 'alert' : 'status'}
+                className={`flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border text-xs sm:text-sm ${
+                  redirectAuthBanner.type === 'error'
+                    ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-900 dark:text-rose-100'
+                    : 'border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-100'
+                }`}
+              >
+                <div className="flex items-start gap-2.5">
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  <span>{redirectAuthBanner.text}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setRedirectAuthBanner(null)}
+                  aria-label="Fermer le message"
+                  className="p-1.5 opacity-70 hover:opacity-100 rounded-lg cursor-pointer self-start sm:self-auto"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
             {adminUnlockedBanner && isAdmin && (
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/30 text-xs sm:text-sm text-emerald-900 dark:text-emerald-100">
                 <div className="flex items-start gap-2.5">
@@ -1040,9 +1191,14 @@ export default function App() {
       <AuthModal
         open={authModalOpen}
         initialMode={authModalMode}
+        initialError={authModalInitialError}
         theme={theme}
-        onClose={() => setAuthModalOpen(false)}
+        onClose={() => {
+          setAuthModalOpen(false);
+          setAuthModalInitialError('');
+        }}
         onSuccess={() => {
+          setRedirectAuthBanner(null);
           setView('dashboard');
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}

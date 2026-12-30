@@ -334,6 +334,8 @@ export const WHATSAPP_MESSAGE =
 export const WHATSAPP_URL = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(WHATSAPP_MESSAGE)}`;
 
 export const HERO_IMAGE = '/src/assets/images/hero_lusofono_lisbon_1798615218252.jpg';
+export const RIO_HERO_IMAGE = '/src/assets/images/hero_rio_coast_editorial_1798641408326.jpg';
+export const STUDY_DESK_IMAGE = '/src/assets/images/pedagogy_study_desk_1798641408562.jpg';
 export const PT_PT_IMAGE = '/src/assets/images/variant_pt_pt_1798615216564.jpg';
 export const PT_BR_IMAGE = '/src/assets/images/variant_pt_br_1798615217874.jpg';
 export const DAVID_PORTRAIT = '/src/assets/images/david_mentor_portrait_1798615218677.jpg';
