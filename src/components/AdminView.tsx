@@ -18,6 +18,7 @@ import {
   FileText,
   Headphones,
   Film,
+  Languages,
 } from 'lucide-react';
 import type {
   Announcement,
@@ -45,8 +46,10 @@ import { AdminAnnouncementsTab } from './admin/AdminAnnouncementsTab';
 import { AdminLearnersTab } from './admin/AdminLearnersTab';
 import { AdminLiveClassesTab } from './admin/AdminLiveClassesTab';
 import { AdminRemindersTab } from './admin/AdminRemindersTab';
+import { AdminConjugationTab } from './admin/AdminConjugationTab';
 import { LessonPreviewModal } from './admin/LessonPreviewModal';
 import { ConfirmDialog } from './ConfirmDialog';
+import { isVerbLessonDoc } from '../lib/conjugationEngine';
 
 interface AdminViewProps {
   adminUid: string;
@@ -76,6 +79,7 @@ type AdminTab =
   | 'categories'
   | 'courses'
   | 'lessons'
+  | 'conjugation'
   | 'exercises'
   | 'pdfs'
   | 'audio'
@@ -156,6 +160,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     { id: 'categories', label: 'Catégories', icon: FolderKanban },
     { id: 'courses', label: 'Cours', icon: BookOpen },
     { id: 'lessons', label: 'Leçons', icon: FileEdit },
+    { id: 'conjugation', label: 'Conjugaison', icon: Languages },
     { id: 'exercises', label: 'Exercices', icon: CheckSquare },
     { id: 'pdfs', label: 'Bibliothèque PDF', icon: FileText },
     { id: 'audio', label: 'Bibliothèque audio', icon: Headphones },
@@ -168,12 +173,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
     { id: 'reminders', label: 'Rappels et sécurité', icon: Mail },
   ];
 
+  const regularLessons = lessons.filter((l) => !isVerbLessonDoc(l));
   const publishedCoursesCount = courses.filter((c) => c.published).length;
-  const publishedLessonsCount = lessons.filter((l) => l.published).length;
+  const publishedLessonsCount = regularLessons.filter((l) => l.published).length;
   const studioStats = [
     { label: 'Catégories', value: categories.length, total: 10 },
     { label: 'Cours publiés', value: publishedCoursesCount, total: courses.length },
-    { label: 'Leçons publiées', value: publishedLessonsCount, total: lessons.length },
+    { label: 'Leçons publiées', value: publishedLessonsCount, total: regularLessons.length },
     { label: 'Exercices', value: exercises.length },
     { label: 'Directs', value: liveSessions.length },
   ];
@@ -273,7 +279,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         <AdminDashboardTab
           categories={categories}
           courses={courses}
-          lessons={lessons}
+          lessons={regularLessons}
           exercises={exercises}
           mediaAssets={mediaAssets}
           liveSessions={liveSessions}
@@ -296,7 +302,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           adminUid={adminUid}
           categories={categories}
           courses={courses}
-          lessons={lessons}
+          lessons={regularLessons}
           hasDatabaseContent={hasDatabaseContent}
           initialCategoryKey={categoryInitialKey}
           onRefresh={onRefresh}
@@ -323,7 +329,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           categories={categories}
           courses={courses}
           modules={modules}
-          lessons={lessons}
+          lessons={regularLessons}
           exercises={exercises}
           mediaAssets={mediaAssets}
           hasDatabaseContent={hasDatabaseContent}
@@ -396,10 +402,19 @@ export const AdminView: React.FC<AdminViewProps> = ({
         />
       )}
 
+      {tab === 'conjugation' && (
+        <AdminConjugationTab
+          adminUid={adminUid}
+          lessons={lessons}
+          onRefresh={onRefresh}
+          notify={notify}
+        />
+      )}
+
       {tab === 'exercises' && (
         <AdminExercisesTab
           adminUid={adminUid}
-          lessons={lessons}
+          lessons={regularLessons}
           exercises={exercises}
           mediaAssets={mediaAssets}
           hasDatabaseContent={hasDatabaseContent}

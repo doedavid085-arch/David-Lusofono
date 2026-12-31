@@ -41,6 +41,7 @@ interface CoursesViewProps {
   hasDatabaseContent: boolean;
   onSelectLesson: (lesson: Lesson) => void;
   onChangeVariant: (variant: VariantChoice) => void;
+  onOpenConjugation?: () => void;
 }
 
 export const CoursesView: React.FC<CoursesViewProps> = ({
@@ -56,6 +57,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
   hasDatabaseContent,
   onSelectLesson,
   onChangeVariant,
+  onOpenConjugation,
 }) => {
   const [selectedLevel, setSelectedLevel] = useState<CEFRLevel | 'ALL'>(initialLevel);
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
@@ -262,6 +264,30 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           })}
         </div>
       </section>
+
+      {onOpenConjugation && (
+        <section className="dl-card rounded-2xl border border-forest-200/80 dark:border-emerald-900/70 bg-forest-50/70 dark:bg-elevated-dark p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <p className="text-[11px] font-medium text-iris-600 dark:text-iris-400">
+              Nouveau · Niveaux A1 à C2 · PT-PT &amp; PT-BR
+            </p>
+            <h2 className="font-display text-xl font-semibold text-stone-900 dark:text-stone-50">
+              Encyclopédie complète de conjugaison
+            </h2>
+            <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300">
+              Tableaux complets, recherche inverse par forme conjuguée, 10 guides pédagogiques et séries d’entraînement de 10 questions.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenConjugation}
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[42px] text-xs sm:text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            Ouvrir l’encyclopédie
+            <ArrowRight className="w-4 h-4" />
+          </button>
+        </section>
+      )}
 
       {/* Visual Illustrated Category Grid (all 10 themes) */}
       <section className="space-y-3">

@@ -23,13 +23,16 @@ import {
   Award,
   User,
   Settings,
+  Languages,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
 import { AuthModal, type AuthModalInitialMode } from './components/AuthModal';
 import { DashboardView } from './components/DashboardView';
 import { CoursesView } from './components/CoursesView';
+import { ConjugationView } from './components/ConjugationView';
 import { LessonPlayerView } from './components/LessonPlayerView';
+import { isVerbLessonDoc } from './lib/conjugationEngine';
 import { ChallengesView, PollsView } from './components/CommunityViews';
 import { NewsView } from './components/NewsView';
 import {
@@ -123,6 +126,7 @@ type AppView =
   | 'landing'
   | 'dashboard'
   | 'courses'
+  | 'conjugation'
   | 'lesson'
   | 'live'
   | 'live-room'
@@ -187,6 +191,10 @@ export default function App() {
   const [courses, setCourses] = useState<Course[]>([]);
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const regularLessons = useMemo(
+    () => lessons.filter((l) => !isVerbLessonDoc(l)),
+    [lessons],
+  );
   const [exercises, setExercises] = useState<Exercise[]>([]);
   const [hasDatabaseContent, setHasDatabaseContent] = useState(true);
 
@@ -867,6 +875,7 @@ export default function App() {
   const navItems = [
     { id: 'dashboard', label: 'Accueil', icon: LayoutDashboard },
     { id: 'courses', label: 'Mes cours', icon: BookOpen },
+    { id: 'conjugation', label: 'Conjugaison', icon: Languages },
     { id: 'live', label: 'Cours en direct', icon: Video, badge: activeLiveSessions.length > 0 },
     { id: 'challenges', label: 'Défi du jour', icon: Flame },
     { id: 'news', label: 'Actualités', icon: Newspaper },
@@ -1271,7 +1280,7 @@ export default function App() {
               <DashboardView
                 profile={profile}
                 isAuthenticated={isAuthenticated}
-                lessons={lessons}
+                lessons={regularLessons}
                 progress={progress}
                 results={results}
                 announcements={announcements}
@@ -1300,7 +1309,7 @@ export default function App() {
                 categories={categories}
                 courses={courses}
                 modules={modules}
-                lessons={lessons}
+                lessons={regularLessons}
                 exercises={exercises}
                 mediaAssets={mediaAssets}
                 progress={progress}
@@ -1309,6 +1318,18 @@ export default function App() {
                 hasDatabaseContent={hasDatabaseContent}
                 onSelectLesson={handleOpenLesson}
                 onChangeVariant={handleChangeVariant}
+                onOpenConjugation={() => {
+                  setView('conjugation');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            )}
+
+            {view === 'conjugation' && (
+              <ConjugationView
+                lessons={lessons}
+                preferredVariant={preferredVariant}
+                isAdmin={isAdmin}
               />
             )}
 
@@ -1380,7 +1401,7 @@ export default function App() {
                 profile={profile}
                 isAuthenticated={isAuthenticated}
                 courses={courses}
-                lessons={lessons}
+                lessons={regularLessons}
                 progress={progress}
                 results={results}
                 challengeAttempts={challengeAttempts}
