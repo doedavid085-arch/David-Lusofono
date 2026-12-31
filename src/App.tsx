@@ -24,6 +24,7 @@ import {
   User,
   Settings,
   Languages,
+  Target,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
@@ -31,8 +32,10 @@ import { AuthModal, type AuthModalInitialMode } from './components/AuthModal';
 import { DashboardView } from './components/DashboardView';
 import { CoursesView } from './components/CoursesView';
 import { ConjugationView } from './components/ConjugationView';
+import { PracticeView } from './components/PracticeView';
 import { LessonPlayerView } from './components/LessonPlayerView';
 import { isVerbLessonDoc } from './lib/conjugationEngine';
+import { isPracticeLessonDoc } from './lib/practiceService';
 import { ChallengesView, PollsView } from './components/CommunityViews';
 import { NewsView } from './components/NewsView';
 import {
@@ -127,6 +130,7 @@ type AppView =
   | 'dashboard'
   | 'courses'
   | 'conjugation'
+  | 'practice'
   | 'lesson'
   | 'live'
   | 'live-room'
@@ -192,7 +196,7 @@ export default function App() {
   const [modules, setModules] = useState<CourseModule[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
   const regularLessons = useMemo(
-    () => lessons.filter((l) => !isVerbLessonDoc(l)),
+    () => lessons.filter((l) => !isVerbLessonDoc(l) && !isPracticeLessonDoc(l)),
     [lessons],
   );
   const [exercises, setExercises] = useState<Exercise[]>([]);
@@ -875,6 +879,7 @@ export default function App() {
   const navItems = [
     { id: 'dashboard', label: 'Accueil', icon: LayoutDashboard },
     { id: 'courses', label: 'Mes cours', icon: BookOpen },
+    { id: 'practice', label: 'Pratique & situations', icon: Target },
     { id: 'conjugation', label: 'Conjugaison', icon: Languages },
     { id: 'live', label: 'Cours en direct', icon: Video, badge: activeLiveSessions.length > 0 },
     { id: 'challenges', label: 'Défi du jour', icon: Flame },
@@ -1330,6 +1335,19 @@ export default function App() {
                 lessons={lessons}
                 preferredVariant={preferredVariant}
                 isAdmin={isAdmin}
+              />
+            )}
+
+            {view === 'practice' && (
+              <PracticeView
+                lessons={lessons}
+                userUid={firebaseUser?.uid || null}
+                defaultVariant={preferredVariant === 'PT-BR' ? 'PT-BR' : 'PT-PT'}
+                isAdmin={isAdmin}
+                onOpenConjugationVerb={() => {
+                  setView('conjugation');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
               />
             )}
 

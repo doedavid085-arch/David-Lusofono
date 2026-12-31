@@ -32,6 +32,11 @@ import {
   formatReminderStatusLabel,
   type ReminderPreferences,
 } from '../lib/inactivityReminders';
+import {
+  computeSkillMastery,
+  getPracticeRecommendations,
+  loadPracticeProgress,
+} from '../lib/practiceProgress';
 
 // ---- Ma progression ----
 
@@ -113,6 +118,18 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
     const passed = publishedLessons.filter((l) => passedExerciseLessonIds.has(l.id)).length;
     return Math.round((passed / publishedLessons.length) * 100);
   }, [publishedLessons, passedExerciseLessonIds]);
+  const practiceStore = useMemo(
+    () => loadPracticeProgress(profile?.uid),
+    [profile?.uid],
+  );
+  const practiceMastery = useMemo(
+    () => computeSkillMastery(practiceStore),
+    [practiceStore],
+  );
+  const practiceTips = useMemo(
+    () => getPracticeRecommendations(practiceStore),
+    [practiceStore],
+  );
 
   if (!isAuthenticated) {
     return (
@@ -200,6 +217,38 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </p>
         </div>
       </div>
+
+      {/* Practice Competencies (local real tracking) */}
+      <section className="dl-card rounded-2xl border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="font-display text-xl font-semibold text-stone-900 dark:text-stone-50">
+            Ateliers de pratique &amp; situations réelles
+          </h2>
+          <span className="text-xs text-stone-500 dark:text-stone-400">
+            {practiceStore.attempts.length} série(s) de 10 · {practiceStore.completedSituations.length}/15 situations
+          </span>
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {practiceMastery.map((m) => (
+            <div
+              key={m.skill}
+              className="rounded-xl border border-stone-200 dark:border-emerald-950/60 bg-canvas-light/60 dark:bg-canvas-dark/40 p-3 space-y-1"
+            >
+              <p className="text-[11px] font-medium text-stone-600 dark:text-stone-300 truncate">
+                {m.label}
+              </p>
+              <p className="font-mono text-lg font-semibold text-forest-800 dark:text-emerald-200">
+                {m.averagePercent !== null ? `${m.averagePercent}%` : m.attemptsCount > 0 ? `${m.attemptsCount}` : '—'}
+              </p>
+            </div>
+          ))}
+        </div>
+        {practiceTips.length > 0 && (
+          <p className="text-xs text-stone-600 dark:text-stone-300">
+            <strong>Conseil :</strong> {practiceTips[0]}
+          </p>
+        )}
+      </section>
 
       {/* CEFR Level Ladder */}
       <section className="space-y-3">

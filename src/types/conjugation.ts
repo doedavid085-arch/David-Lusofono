@@ -109,6 +109,17 @@ export interface VerbExtraTable {
   rows: ConjugationFormEntry[];
 }
 
+export interface VerbSense {
+  meaning: string;
+  construction?: string;
+  preposition?: string;
+  context?: string;
+  examplePt: string;
+  examplePtBr?: string;
+  exampleFr: string;
+  ptVsBrNote?: string;
+}
+
 export interface VerbEntry {
   /** Stable slug id (e.g. 'ser', 'falar', 'chamar-se') */
   id: string;
@@ -116,6 +127,10 @@ export interface VerbEntry {
   firestoreId?: string;
   infinitive: string;
   frTranslation: string;
+  /** Secondary French translations for polysemous verbs (e.g. ficar: ['devenir', 'se trouver']) */
+  secondaryMeanings?: string[];
+  /** Detailed distinct senses with constructions and examples */
+  senses?: VerbSense[];
   verbTypes: VerbCategoryType[];
   group: VerbGroup;
   /** Multiple CEFR levels allowed (do not lock multi-use verbs to a single level) */

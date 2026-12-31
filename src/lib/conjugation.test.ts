@@ -3,9 +3,12 @@ import { BUILTIN_VERB_CATALOG, CONJUGATION_LESSONS } from '../data/conjugationCa
 import {
   analyzeConjugatedForm,
   buildCompoundTenses,
+  formatVerbWithMeaning,
   generateRegularConjugation,
+  getBilingualDisambiguationNotes,
   getDisplayForm,
   getEffectiveTenses,
+  getVerbSuggestions,
   isVerbLessonDoc,
   parseVerbFromLessonDoc,
   searchVerbs,
@@ -163,4 +166,56 @@ import type { Lesson } from '../types';
   assert.equal(evalResult.percent, 100);
   assert.equal(CONJUGATION_LESSONS.length, 10);
   console.log('PASS: 10-question exercise series (all 8 formats) & 10 conjugation guide lessons');
+}
+
+// 6. Mandatory verb (meaning) display, 42 verbs, bilingual search, disambiguation & typo suggestions
+{
+  assert.ok(BUILTIN_VERB_CATALOG.length >= 42, `expected at least 42 verbs, got ${BUILTIN_VERB_CATALOG.length}`);
+  const expectedVerbs = ['ser', 'estar', 'ter', 'haver', 'ficar', 'aprender', 'ensinar', 'compreender', 'escrever', 'dever', 'pagar'];
+  for (const id of expectedVerbs) {
+    assert.ok(BUILTIN_VERB_CATALOG.some((v) => v.id === id), `missing required verb ${id}`);
+  }
+
+  const ser = BUILTIN_VERB_CATALOG.find((v) => v.id === 'ser')!;
+  assert.ok(formatVerbWithMeaning(ser).startsWith('SER (être'));
+  const estar = BUILTIN_VERB_CATALOG.find((v) => v.id === 'estar')!;
+  assert.ok(formatVerbWithMeaning(estar).startsWith('ESTAR (être'));
+  const ficar = BUILTIN_VERB_CATALOG.find((v) => v.id === 'ficar')!;
+  assert.ok(formatVerbWithMeaning(ficar).includes('rester') && formatVerbWithMeaning(ficar).includes('devenir'));
+  assert.ok(ficar.senses && ficar.senses.length >= 3, 'ficar must have contextual senses');
+
+  const escrever = BUILTIN_VERB_CATALOG.find((v) => v.id === 'escrever')!;
+  assert.equal(getEffectiveTenses(escrever).participio?.[0]?.pt, 'escrito');
+
+  const pagar = BUILTIN_VERB_CATALOG.find((v) => v.id === 'pagar')!;
+  assert.equal(getEffectiveTenses(pagar).preterito_perfeito?.[0]?.pt, 'paguei');
+
+  // Bilingual disambiguation
+  const etreNotes = getBilingualDisambiguationNotes('être');
+  assert.ok(etreNotes.some((n) => n.verbIds.includes('ser') && n.verbIds.includes('estar')));
+  const resterNotes = getBilingualDisambiguationNotes('rester');
+  assert.ok(resterNotes.some((n) => n.verbIds.includes('ficar')));
+
+  // Reverse lookup for newly added verbs
+  const aprendiMatches = analyzeConjugatedForm(BUILTIN_VERB_CATALOG, 'aprendi').filter((m) => m.isExact);
+  assert.ok(aprendiMatches.some((m) => m.verb.id === 'aprender'));
+
+  // Typo suggestions
+  const sugg = getVerbSuggestions(BUILTIN_VERB_CATALOG, 'apreder', 3);
+  assert.ok(sugg.some((v) => v.id === 'aprender'), 'typo apreder must suggest aprender');
+
+  // Round-trip preserves secondaryMeanings & senses
+  const ficarInput = serializeVerbToLessonInput(ficar);
+  const ficarRt = parseVerbFromLessonDoc({
+    ...ficarInput,
+    id: 'doc-ficar',
+    createdBy: 'UZmPyYKcmpVaklheiXDN5KQzjG13',
+    createdAt: null,
+    updatedAt: null,
+    source: 'database',
+  });
+  assert.ok(ficarRt?.secondaryMeanings && ficarRt.secondaryMeanings.length > 0);
+  assert.ok(ficarRt?.senses && ficarRt.senses.length >= 3);
+
+  console.log('PASS: formatVerbWithMeaning, 42 verbs, bilingual FR↔PT search, disambiguation, typo suggestions & senses round-trip');
 }

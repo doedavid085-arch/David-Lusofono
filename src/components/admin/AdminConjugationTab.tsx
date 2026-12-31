@@ -30,6 +30,7 @@ import type {
 import {
   buildVerbLessonSnippet,
   detectVerbGroup,
+  formatVerbWithMeaning,
   generateRegularConjugation,
   getEffectiveTenses,
   MOODS_META,
@@ -113,6 +114,7 @@ export const AdminConjugationTab: React.FC<AdminConjugationTabProps> = ({
   const [deleteTarget, setDeleteTarget] = useState<VerbEntry | null>(null);
 
   // Quick comma/line helpers stored as text while editing
+  const [secondaryMeaningsInput, setSecondaryMeaningsInput] = useState('');
   const [prepsInput, setPrepsInput] = useState('');
   const [constructionsInput, setConstructionsInput] = useState('');
   const [usesInput, setUsesInput] = useState('');
@@ -138,6 +140,7 @@ export const AdminConjugationTab: React.FC<AdminConjugationTabProps> = ({
   const startEdit = (verb: VerbEntry) => {
     const clone: VerbEntry = JSON.parse(JSON.stringify(verb));
     setEditingVerb(clone);
+    setSecondaryMeaningsInput((clone.secondaryMeanings || []).join(', '));
     setPrepsInput(clone.prepositions.join(', '));
     setConstructionsInput(clone.constructions.join('\n'));
     setUsesInput(clone.uses.join('\n'));
@@ -148,6 +151,7 @@ export const AdminConjugationTab: React.FC<AdminConjugationTabProps> = ({
   const startCreate = () => {
     const fresh = createEmptyVerb();
     setEditingVerb(fresh);
+    setSecondaryMeaningsInput('');
     setPrepsInput('');
     setConstructionsInput('');
     setUsesInput('');
@@ -165,11 +169,20 @@ export const AdminConjugationTab: React.FC<AdminConjugationTabProps> = ({
     }
     const levels = editingVerb.levels.length > 0 ? editingVerb.levels : [editingVerb.primaryLevel];
     const nextStatus = overrideStatus || editingVerb.reviewStatus;
+    const secondaryMeanings = secondaryMeaningsInput
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const cleanedSenses = (editingVerb.senses || []).filter(
+      (s) => s.meaning.trim() && s.examplePt.trim(),
+    );
     return {
       ...editingVerb,
       id: editingVerb.id || slugifyVerbId(inf),
       infinitive: inf,
       frTranslation: fr,
+      secondaryMeanings: secondaryMeanings.length > 0 ? secondaryMeanings : undefined,
+      senses: cleanedSenses.length > 0 ? cleanedSenses : undefined,
       levels,
       primaryLevel: levels[0],
       prepositions: prepsInput
@@ -341,7 +354,9 @@ export const AdminConjugationTab: React.FC<AdminConjugationTabProps> = ({
                 Éditeur pédagogique de conjugaison · Validation humaine avant publication
               </p>
               <h2 className="font-display text-2xl font-semibold text-stone-900 dark:text-stone-50">
-                {editingVerb.infinitive ? `Éditer « ${editingVerb.infinitive} »` : 'Ajouter un nouveau verbe'}
+                {editingVerb.infinitive
+                  ? `Éditer « ${editingVerb.frTranslation ? formatVerbWithMeaning(editingVerb) : editingVerb.infinitive.toUpperCase()} »`
+                  : 'Ajouter un nouveau verbe'}
               </h2>
             </div>
 
@@ -418,6 +433,109 @@ export const AdminConjugationTab: React.FC<AdminConjugationTabProps> = ({
                 <option value="-OR">-OR</option>
                 <option value="irregulier">Irrégulier</option>
               </select>
+            </div>
+          </div>
+
+          {/* Multi-meaning fields */}
+          <div className="rounded-xl border border-stone-200 dark:border-emerald-950/70 bg-canvas-light/50 dark:bg-canvas-dark/40 p-4 space-y-3">
+            <div>
+              <label className="block text-xs font-medium text-stone-600 dark:text-stone-300 mb-1">
+                Sens secondaires / nuances (séparés par virgule — ex: se trouver, devenir, exister)
+              </label>
+              <input
+                type="text"
+                value={secondaryMeaningsInput}
+                onChange={(e) => setSecondaryMeaningsInput(e.target.value)}
+                placeholder="ex: rester, devenir, se trouver"
+                className="w-full px-3 py-2 text-sm rounded-xl border border-stone-300 dark:border-emerald-900/70 bg-surface-light dark:bg-surface-dark text-stone-900 dark:text-stone-100"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-medium text-stone-600 dark:text-stone-300">
+                  Sens détaillés selon le contexte ({(editingVerb.senses || []).length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setEditingVerb({
+                      ...editingVerb,
+                      senses: [
+                        ...(editingVerb.senses || []),
+                        { meaning: '', context: '', examplePt: '', exampleFr: '' },
+                      ],
+                    })
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium rounded-lg border border-stone-200 dark:border-emerald-950/70 text-forest-700 dark:text-emerald-300 cursor-pointer"
+                >
+                  <Plus className="w-3 h-3" /> Ajouter un sens
+                </button>
+              </div>
+              {(editingVerb.senses || []).map((sense, sIdx) => (
+                <div
+                  key={sIdx}
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 rounded-lg border border-stone-200 dark:border-emerald-950/60 bg-surface-light dark:bg-surface-dark p-2.5"
+                >
+                  <input
+                    type="text"
+                    placeholder="Sens FR (ex: devenir)"
+                    value={sense.meaning}
+                    onChange={(e) => {
+                      const next = [...(editingVerb.senses || [])];
+                      next[sIdx] = { ...next[sIdx], meaning: e.target.value };
+                      setEditingVerb({ ...editingVerb, senses: next });
+                    }}
+                    className="sm:col-span-3 px-2 py-1.5 text-xs rounded-lg border border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-canvas-dark"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Contexte (ex: changement d’état)"
+                    value={sense.context || ''}
+                    onChange={(e) => {
+                      const next = [...(editingVerb.senses || [])];
+                      next[sIdx] = { ...next[sIdx], context: e.target.value || undefined };
+                      setEditingVerb({ ...editingVerb, senses: next });
+                    }}
+                    className="sm:col-span-3 px-2 py-1.5 text-xs rounded-lg border border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-canvas-dark"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Exemple PT"
+                    value={sense.examplePt}
+                    onChange={(e) => {
+                      const next = [...(editingVerb.senses || [])];
+                      next[sIdx] = { ...next[sIdx], examplePt: e.target.value };
+                      setEditingVerb({ ...editingVerb, senses: next });
+                    }}
+                    className="sm:col-span-3 px-2 py-1.5 text-xs rounded-lg border border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-canvas-dark"
+                  />
+                  <input
+                    type="text"
+                    placeholder="Trad. exemple FR"
+                    value={sense.exampleFr}
+                    onChange={(e) => {
+                      const next = [...(editingVerb.senses || [])];
+                      next[sIdx] = { ...next[sIdx], exampleFr: e.target.value };
+                      setEditingVerb({ ...editingVerb, senses: next });
+                    }}
+                    className="sm:col-span-2 px-2 py-1.5 text-xs rounded-lg border border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-canvas-dark"
+                  />
+                  <button
+                    type="button"
+                    aria-label="Supprimer le sens"
+                    onClick={() =>
+                      setEditingVerb({
+                        ...editingVerb,
+                        senses: (editingVerb.senses || []).filter((_, i) => i !== sIdx),
+                      })
+                    }
+                    className="sm:col-span-1 flex items-center justify-center text-rose-600 cursor-pointer"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
             </div>
           </div>
 
@@ -1053,14 +1171,16 @@ export const AdminConjugationTab: React.FC<AdminConjugationTabProps> = ({
                   <tr key={verb.id} className="hover:bg-forest-50/40 dark:hover:bg-elevated-dark/40">
                     <td className="py-3 px-4">
                       <p className="font-semibold text-stone-900 dark:text-stone-50">
-                        {verb.infinitive}{' '}
+                        {formatVerbWithMeaning(verb)}{' '}
                         <span className="font-mono text-[10px] font-normal text-stone-500">
-                          ({verb.group})
+                          [{verb.group}]
                         </span>
                       </p>
-                      <p className="text-xs text-stone-500 dark:text-stone-400 truncate max-w-xs">
-                        {verb.frTranslation}
-                      </p>
+                      {verb.secondaryMeanings && verb.secondaryMeanings.length > 0 && (
+                        <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate max-w-xs">
+                          Nuances : {verb.secondaryMeanings.join(', ')}
+                        </p>
+                      )}
                     </td>
                     <td className="py-3 px-4 font-mono text-xs text-stone-700 dark:text-stone-300">
                       {verb.levels.join(', ')}
@@ -1127,7 +1247,7 @@ export const AdminConjugationTab: React.FC<AdminConjugationTabProps> = ({
           <div className="w-full max-w-5xl max-h-[92vh] bg-canvas-light dark:bg-canvas-dark rounded-2xl border border-stone-200 dark:border-emerald-950/70 flex flex-col overflow-hidden">
             <div className="px-4 py-3 border-b border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs font-semibold text-stone-800 dark:text-stone-100">
-                Prévisualisation apprenant — {previewVerb.infinitive}
+                Prévisualisation apprenant — {formatVerbWithMeaning(previewVerb)}
               </span>
               <div className="flex items-center gap-2">
                 <button

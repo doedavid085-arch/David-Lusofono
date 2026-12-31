@@ -1219,6 +1219,10 @@ export function searchVerbs(
 
     const infNorm = normalizeText(verb.infinitive);
     const frNorm = normalizeText(verb.frTranslation);
+    const secNorms = (verb.secondaryMeanings || []).map((m) => normalizeText(m));
+    const senseNorms = (verb.senses || []).map((s) =>
+      normalizeText(`${s.meaning} ${s.construction || ''} ${s.context || ''}`),
+    );
 
     if (infNorm === qNorm) {
       score += 120;
@@ -1228,9 +1232,25 @@ export function searchVerbs(
       matchReasons.push('Infinitif');
     }
 
-    if (frNorm.includes(qNorm)) {
-      score += 65;
+    if (frNorm === qNorm || frNorm.split(/[,;()]+/).map((s) => s.trim()).includes(qNorm)) {
+      score += 110;
+      matchReasons.push('Traduction française exacte');
+    } else if (frNorm.includes(qNorm)) {
+      score += 75;
       matchReasons.push('Traduction française');
+    }
+
+    if (secNorms.some((m) => m === qNorm)) {
+      score += 100;
+      matchReasons.push('Sens secondaire exact');
+    } else if (secNorms.some((m) => m.includes(qNorm))) {
+      score += 60;
+      matchReasons.push('Sens secondaire');
+    }
+
+    if (senseNorms.some((s) => s.includes(qNorm))) {
+      score += 42;
+      matchReasons.push('Sens selon le contexte');
     }
 
     if (verb.prepositions.some((p) => normalizeText(p) === qNorm || normalizeText(`${verb.infinitive} ${p}`).includes(qNorm))) {
@@ -1295,6 +1315,8 @@ interface CompactVerbPayload {
   id: string;
   inf: string;
   fr: string;
+  sm?: string[];
+  sn?: VerbEntry['senses'];
   tp: VerbCategoryType[];
   gr: VerbGroup;
   lv: CEFRLevel[];
@@ -1363,6 +1385,8 @@ export function serializeVerbToLessonInput(
     id: verb.id || slugifyVerbId(verb.infinitive),
     inf: verb.infinitive.trim(),
     fr: verb.frTranslation.trim(),
+    ...(verb.secondaryMeanings?.length ? { sm: verb.secondaryMeanings } : {}),
+    ...(verb.senses?.length ? { sn: verb.senses } : {}),
     tp: verb.verbTypes,
     gr: verb.group,
     lv: verb.levels.length > 0 ? verb.levels : [verb.primaryLevel],
@@ -1395,7 +1419,7 @@ export function serializeVerbToLessonInput(
     );
   }
 
-  const title = `${verb.infinitive.trim()} — ${verb.frTranslation.trim()}`.slice(0, 140);
+  const title = formatVerbWithMeaning(verb).slice(0, 140);
   const summary = `Verbe ${verb.group} (${verb.levels.join(', ')}) · ${verb.verbTypes.map((t) => VERB_CATEGORY_LABELS[t]).join(', ')}`.slice(0, 500);
 
   const grammarSummary = [
@@ -1488,6 +1512,8 @@ export function parseVerbFromLessonDoc(lesson: Lesson): VerbEntry | null {
       firestoreId: lesson.id,
       infinitive: parsed.inf,
       frTranslation: parsed.fr,
+      ...(Array.isArray(parsed.sm) && parsed.sm.length ? { secondaryMeanings: parsed.sm } : {}),
+      ...(Array.isArray(parsed.sn) && parsed.sn.length ? { senses: parsed.sn } : {}),
       verbTypes: Array.isArray(parsed.tp) ? parsed.tp : ['regulier'],
       group: parsed.gr || detectVerbGroup(parsed.inf),
       levels,
@@ -1553,3 +1579,128 @@ export function buildVerbLessonSnippet(verb: VerbEntry, variant: VariantDisplayM
     .filter(Boolean)
     .join('\n');
 }
+
+/**
+ * Formats a verb strictly as requested: Portuguese infinitive followed immediately
+ * by its French meaning(s) in parentheses, e.g. `SER (être)`, `ESTAR (être, se trouver)`.
+ */
+export function formatVerbWithMeaning(
+  verb: Pick<VerbEntry, 'infinitive' | 'frTranslation' | 'secondaryMeanings'>,
+  uppercaseInfinitive = true,
+): string {
+  const inf = uppercaseInfinitive ? verb.infinitive.toUpperCase() : verb.infinitive;
+  const primary = verb.frTranslation.trim();
+  const secondary = (verb.secondaryMeanings || [])
+    .map((m) => m.trim())
+    .filter((m) => m && !normalizeText(primary).includes(normalizeText(m)));
+  const combined = secondary.length > 0 ? `${primary}, ${secondary.slice(0, 2).join(', ')}` : primary;
+  return `${inf} (${combined})`;
+}
+
+export function levenshteinDistance(a: string, b: string): number {
+  const s = normalizeText(a);
+  const t = normalizeText(b);
+  if (s === t) return 0;
+  if (!s.length) return t.length;
+  if (!t.length) return s.length;
+  const prev = Array.from({ length: t.length + 1 }, (_, i) => i);
+  const curr = new Array<number>(t.length + 1);
+  for (let i = 1; i <= s.length; i++) {
+    curr[0] = i;
+    for (let j = 1; j <= t.length; j++) {
+      const cost = s[i - 1] === t[j - 1] ? 0 : 1;
+      curr[j] = Math.min(curr[j - 1] + 1, prev[j] + 1, prev[j - 1] + cost);
+    }
+    for (let j = 0; j <= t.length; j++) prev[j] = curr[j];
+  }
+  return prev[t.length];
+}
+
+/** Typo-tolerant suggestions across Portuguese infinitives AND French meanings */
+export function getVerbSuggestions(
+  verbs: VerbEntry[],
+  rawQuery: string,
+  limitCount = 5,
+): VerbEntry[] {
+  const q = normalizeText(rawQuery);
+  if (q.length < 3) return [];
+  const scored: { verb: VerbEntry; dist: number }[] = [];
+  for (const verb of verbs) {
+    const candidates = [
+      verb.infinitive,
+      verb.frTranslation.split(/[,;(]/)[0],
+      ...(verb.secondaryMeanings || []),
+    ].filter(Boolean);
+    let best = Infinity;
+    for (const c of candidates) {
+      const d = levenshteinDistance(q, c);
+      if (d < best) best = d;
+    }
+    const maxAllowed = q.length <= 4 ? 1 : q.length <= 7 ? 2 : 3;
+    if (best <= maxAllowed) {
+      scored.push({ verb, dist: best });
+    }
+  }
+  return scored
+    .sort((a, b) => a.dist - b.dist || a.verb.infinitive.localeCompare(b.verb.infinitive, 'pt'))
+    .slice(0, limitCount)
+    .map((s) => s.verb);
+}
+
+export interface BilingualDisambiguationNote {
+  term: string;
+  verbIds: string[];
+  explanationFr: string;
+}
+
+const BILINGUAL_DISAMBIGUATION: BilingualDisambiguationNote[] = [
+  {
+    term: 'etre',
+    verbIds: ['ser', 'estar'],
+    explanationFr:
+      '« Être » se traduit par deux verbes essentiels en portugais : SER (identité, origine, métier, heure, caractéristique durable) et ESTAR (état temporaire, émotion, position mobile, action en cours).',
+  },
+  {
+    term: 'avoir',
+    verbIds: ['ter', 'haver'],
+    explanationFr:
+      '« Avoir » correspond à TER (possession, âge, obligation et auxiliaire courant des temps composés) et à HAVER (tournure impersonnelle « há » = il y a, durée et auxiliaire soutenu).',
+  },
+  {
+    term: 'rester',
+    verbIds: ['ficar'],
+    explanationFr:
+      '« Rester » se traduit généralement par FICAR, qui signifie aussi devenir (ficar contente), se trouver (onde fica a estação?) ou convenir de (ficar de + infinitif).',
+  },
+  {
+    term: 'savoir',
+    verbIds: ['saber', 'conhecer'],
+    explanationFr:
+      'En portugais, SABER s’emploie pour un fait ou un savoir-faire (saber nadar), tandis que CONHECER s’emploie pour une personne, un lieu ou une œuvre.',
+  },
+  {
+    term: 'connaitre',
+    verbIds: ['conhecer', 'saber'],
+    explanationFr:
+      'CONHECER signifie connaître une personne, un endroit ou faire la connaissance de quelqu’un. Pour une information précise ou une compétence, utilisez SABER.',
+  },
+  {
+    term: 'entendre',
+    verbIds: ['ouvir'],
+    explanationFr:
+      'OUVIR couvre à la fois « entendre » et « écouter » selon le contexte (avec escutar pour l’écoute attentive). Attention à la variante réelle PT-PT « oiço » / PT-BR « ouço ».',
+  },
+  {
+    term: 'comprendre',
+    verbIds: ['compreender'],
+    explanationFr:
+      '« Comprendre » se traduit par COMPREENDER (également très courant : entender).',
+  },
+];
+
+export function getBilingualDisambiguationNotes(rawQuery: string): BilingualDisambiguationNote[] {
+  const q = normalizeText(rawQuery);
+  if (q.length < 3) return [];
+  return BILINGUAL_DISAMBIGUATION.filter((note) => note.term === q || note.term.startsWith(q));
+}
+

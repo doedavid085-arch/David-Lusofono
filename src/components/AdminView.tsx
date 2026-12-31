@@ -19,6 +19,7 @@ import {
   Headphones,
   Film,
   Languages,
+  Target,
 } from 'lucide-react';
 import type {
   Announcement,
@@ -47,9 +48,11 @@ import { AdminLearnersTab } from './admin/AdminLearnersTab';
 import { AdminLiveClassesTab } from './admin/AdminLiveClassesTab';
 import { AdminRemindersTab } from './admin/AdminRemindersTab';
 import { AdminConjugationTab } from './admin/AdminConjugationTab';
+import { AdminPracticeTab } from './admin/AdminPracticeTab';
 import { LessonPreviewModal } from './admin/LessonPreviewModal';
 import { ConfirmDialog } from './ConfirmDialog';
 import { isVerbLessonDoc } from '../lib/conjugationEngine';
+import { isPracticeLessonDoc } from '../lib/practiceService';
 
 interface AdminViewProps {
   adminUid: string;
@@ -80,6 +83,7 @@ type AdminTab =
   | 'courses'
   | 'lessons'
   | 'conjugation'
+  | 'practice'
   | 'exercises'
   | 'pdfs'
   | 'audio'
@@ -161,6 +165,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     { id: 'courses', label: 'Cours', icon: BookOpen },
     { id: 'lessons', label: 'Leçons', icon: FileEdit },
     { id: 'conjugation', label: 'Conjugaison', icon: Languages },
+    { id: 'practice', label: 'Activités pratiques', icon: Target },
     { id: 'exercises', label: 'Exercices', icon: CheckSquare },
     { id: 'pdfs', label: 'Bibliothèque PDF', icon: FileText },
     { id: 'audio', label: 'Bibliothèque audio', icon: Headphones },
@@ -173,7 +178,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
     { id: 'reminders', label: 'Rappels et sécurité', icon: Mail },
   ];
 
-  const regularLessons = lessons.filter((l) => !isVerbLessonDoc(l));
+  const regularLessons = lessons.filter((l) => !isVerbLessonDoc(l) && !isPracticeLessonDoc(l));
   const publishedCoursesCount = courses.filter((c) => c.published).length;
   const publishedLessonsCount = regularLessons.filter((l) => l.published).length;
   const studioStats = [
@@ -404,6 +409,15 @@ export const AdminView: React.FC<AdminViewProps> = ({
 
       {tab === 'conjugation' && (
         <AdminConjugationTab
+          adminUid={adminUid}
+          lessons={lessons}
+          onRefresh={onRefresh}
+          notify={notify}
+        />
+      )}
+
+      {tab === 'practice' && (
+        <AdminPracticeTab
           adminUid={adminUid}
           lessons={lessons}
           onRefresh={onRefresh}

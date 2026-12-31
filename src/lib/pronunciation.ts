@@ -36,6 +36,10 @@ export interface PronunciationState {
   voiceName: string | null;
   notice: string | null;
   error: string | null;
+  sequenceId: string | null;
+  sequenceIndex: number;
+  sequenceTotal: number;
+  sequencePaused: boolean;
 }
 
 const INITIAL_STATE: PronunciationState = {
@@ -48,11 +52,23 @@ const INITIAL_STATE: PronunciationState = {
   voiceName: null,
   notice: null,
   error: null,
+  sequenceId: null,
+  sequenceIndex: -1,
+  sequenceTotal: 0,
+  sequencePaused: false,
 };
 
 let currentState: PronunciationState = { ...INITIAL_STATE };
 let activeAudioEl: HTMLAudioElement | null = null;
 let playbackToken = 0;
+let activeSequence: {
+  id: string;
+  items: { text: string; id?: string }[];
+  variant: VariantChoice;
+  rate: number;
+  index: number;
+  paused: boolean;
+} | null = null;
 const listeners = new Set<() => void>();
 
 function emitState(next: PronunciationState): void {
@@ -225,6 +241,7 @@ async function waitForVoices(timeoutMs = 700): Promise<SpeechSynthesisVoice[]> {
 
 export function stopAllPronunciation(): void {
   playbackToken += 1;
+  activeSequence = null;
 
   if (activeAudioEl) {
     try {
@@ -247,9 +264,184 @@ export function stopAllPronunciation(): void {
     }
   }
 
-  if (currentState.status !== 'idle' || currentState.activeId !== null) {
+  if (
+    currentState.status !== 'idle' ||
+    currentState.activeId !== null ||
+    currentState.sequenceId !== null
+  ) {
     emitState({ ...INITIAL_STATE });
   }
+}
+
+export interface PronunciationSequenceOptions {
+  id: string;
+  items: { text: string; id?: string }[];
+  variant: VariantChoice;
+  rate?: number;
+}
+
+async function runSequenceStep(token: number): Promise<void> {
+  if (!activeSequence || token !== playbackToken || activeSequence.paused) return;
+  const seq = activeSequence;
+  if (seq.index >= seq.items.length) {
+    activeSequence = null;
+    emitState({ ...INITIAL_STATE });
+    return;
+  }
+
+  const currentItem = seq.items[seq.index];
+  const cleanText = cleanPronunciationText(currentItem.text);
+  if (!cleanText) {
+    seq.index += 1;
+    await runSequenceStep(token);
+    return;
+  }
+
+  if (!isSpeechSynthesisSupported()) {
+    activeSequence = null;
+    emitState({
+      ...INITIAL_STATE,
+      activeId: seq.id,
+      status: 'error',
+      variant: seq.variant,
+      sourceType: 'tts',
+      voiceMatch: 'unavailable',
+      sequenceId: seq.id,
+      error:
+        'La synthèse vocale n’est pas prise en charge par ce navigateur. Utilisez Chrome, Edge ou Safari pour écouter le tableau.',
+    });
+    return;
+  }
+
+  const voices = await waitForVoices();
+  if (token !== playbackToken || !activeSequence || activeSequence.paused) return;
+
+  const selection = selectPortugueseVoice(voices, seq.variant);
+  if (!selection.voice) {
+    activeSequence = null;
+    emitState({
+      ...INITIAL_STATE,
+      activeId: seq.id,
+      status: 'error',
+      variant: seq.variant,
+      sourceType: 'tts',
+      voiceMatch: 'unavailable',
+      sequenceId: seq.id,
+      error:
+        'Aucune voix portugaise (PT-PT ou PT-BR) n’est disponible sur ce navigateur. Les conjugaisons restent consultables normalement.',
+    });
+    return;
+  }
+
+  const utterance = new SpeechSynthesisUtterance(cleanText);
+  utterance.voice = selection.voice;
+  utterance.lang = selection.voice.lang || (seq.variant === 'PT-PT' ? 'pt-PT' : 'pt-BR');
+  utterance.rate = seq.rate;
+  utterance.pitch = 1.0;
+
+  emitState({
+    activeId: currentItem.id || seq.id,
+    status: 'playing',
+    variant: seq.variant,
+    sourceType: 'tts',
+    voiceMatch: selection.match,
+    voiceLang: selection.detectedLang,
+    voiceName: selection.detectedName,
+    notice: selection.notice,
+    error: null,
+    sequenceId: seq.id,
+    sequenceIndex: seq.index,
+    sequenceTotal: seq.items.length,
+    sequencePaused: false,
+  });
+
+  utterance.onend = () => {
+    if (token !== playbackToken || !activeSequence || activeSequence.paused) return;
+    activeSequence.index += 1;
+    window.setTimeout(() => {
+      if (token === playbackToken && activeSequence && !activeSequence.paused) {
+        void runSequenceStep(token);
+      }
+    }, 320);
+  };
+
+  utterance.onerror = (event) => {
+    if (token !== playbackToken) return;
+    if (event.error === 'canceled' || event.error === 'interrupted') return;
+    activeSequence = null;
+    emitState({
+      ...INITIAL_STATE,
+      activeId: seq.id,
+      status: 'error',
+      variant: seq.variant,
+      sourceType: 'tts',
+      voiceMatch: selection.match,
+      voiceLang: selection.detectedLang,
+      voiceName: selection.detectedName,
+      error: 'La lecture séquentielle a été interrompue par le navigateur.',
+    });
+  };
+
+  try {
+    window.speechSynthesis.cancel();
+    window.speechSynthesis.speak(utterance);
+  } catch {
+    activeSequence = null;
+    emitState({
+      ...INITIAL_STATE,
+      activeId: seq.id,
+      status: 'error',
+      variant: seq.variant,
+      sourceType: 'tts',
+      error: 'Impossible de démarrer la lecture séquentielle sur cet appareil.',
+    });
+  }
+}
+
+export async function playPronunciationSequence(
+  options: PronunciationSequenceOptions,
+): Promise<void> {
+  const validItems = options.items.filter((i) => cleanPronunciationText(i.text).length > 0);
+  if (validItems.length === 0) return;
+
+  stopAllPronunciation();
+  const token = ++playbackToken;
+  activeSequence = {
+    id: options.id,
+    items: validItems,
+    variant: options.variant,
+    rate: options.rate ?? 0.9,
+    index: 0,
+    paused: false,
+  };
+  await runSequenceStep(token);
+}
+
+export function pausePronunciationSequence(): void {
+  if (!activeSequence || activeSequence.paused) return;
+  activeSequence.paused = true;
+  if (isSpeechSynthesisSupported()) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch {
+      // ignore cancel errors
+    }
+  }
+  emitState({
+    ...currentState,
+    status: 'idle',
+    sequencePaused: true,
+    sequenceId: activeSequence.id,
+    sequenceIndex: activeSequence.index,
+    sequenceTotal: activeSequence.items.length,
+  });
+}
+
+export async function resumePronunciationSequence(): Promise<void> {
+  if (!activeSequence || !activeSequence.paused) return;
+  activeSequence.paused = false;
+  const token = ++playbackToken;
+  await runSequenceStep(token);
 }
 
 export function clearPronunciationFeedback(id?: string): void {
@@ -273,8 +465,11 @@ async function playWithSpeechSynthesis(
       voiceLang: null,
       voiceName: null,
       notice: null,
-      error:
-        'La synthèse vocale n’est pas prise en charge par ce navigateur. Utilisez Chrome, Edge ou Safari pour écouter la prononciation.',
+      error: null,
+      sequenceId: null,
+      sequenceIndex: -1,
+      sequenceTotal: 0,
+      sequencePaused: false,
     });
     return;
   }
@@ -289,6 +484,10 @@ async function playWithSpeechSynthesis(
     voiceName: null,
     notice: null,
     error: null,
+    sequenceId: null,
+    sequenceIndex: -1,
+    sequenceTotal: 0,
+    sequencePaused: false,
   });
 
   const voices = await waitForVoices();
@@ -305,6 +504,10 @@ async function playWithSpeechSynthesis(
       voiceLang: null,
       voiceName: null,
       notice: null,
+      sequenceId: null,
+      sequenceIndex: -1,
+      sequenceTotal: 0,
+      sequencePaused: false,
       error:
         'Aucune voix portugaise (PT-PT ou PT-BR) n’est disponible sur ce navigateur. Installez une voix portugaise dans les paramètres de votre appareil ou utilisez un enregistrement natif lorsqu’il est fourni.',
     });
@@ -320,6 +523,7 @@ async function playWithSpeechSynthesis(
   utterance.onstart = () => {
     if (token !== playbackToken) return;
     emitState({
+      ...currentState,
       activeId: options.id,
       status: 'playing',
       variant: options.variant,
@@ -329,13 +533,17 @@ async function playWithSpeechSynthesis(
       voiceName: selection.detectedName,
       notice: selection.notice,
       error: null,
+      sequenceId: null,
+      sequenceIndex: -1,
+      sequenceTotal: 0,
+      sequencePaused: false,
     });
   };
 
   utterance.onend = () => {
     if (token !== playbackToken) return;
-    // Preserve honest fallback notice briefly? Return cleanly to idle while keeping notice only if needed.
     emitState({
+      ...INITIAL_STATE,
       activeId: options.id,
       status: 'idle',
       variant: options.variant,
@@ -344,18 +552,17 @@ async function playWithSpeechSynthesis(
       voiceLang: selection.detectedLang,
       voiceName: selection.detectedName,
       notice: selection.notice,
-      error: null,
     });
   };
 
   utterance.onerror = (event) => {
     if (token !== playbackToken) return;
-    // 'canceled' and 'interrupted' are expected when user stops or switches audio
     if (event.error === 'canceled' || event.error === 'interrupted') {
       emitState({ ...INITIAL_STATE });
       return;
     }
     emitState({
+      ...INITIAL_STATE,
       activeId: options.id,
       status: 'error',
       variant: options.variant,
@@ -363,15 +570,14 @@ async function playWithSpeechSynthesis(
       voiceMatch: selection.match,
       voiceLang: selection.detectedLang,
       voiceName: selection.detectedName,
-      notice: null,
       error: 'La lecture audio a été interrompue ou bloquée par le navigateur. Réessayez.',
     });
   };
 
   try {
     window.speechSynthesis.cancel();
-    // Reflect playing state immediately (some mobile browsers delay onstart)
     emitState({
+      ...INITIAL_STATE,
       activeId: options.id,
       status: 'playing',
       variant: options.variant,
@@ -380,12 +586,12 @@ async function playWithSpeechSynthesis(
       voiceLang: selection.detectedLang,
       voiceName: selection.detectedName,
       notice: selection.notice,
-      error: null,
     });
     window.speechSynthesis.speak(utterance);
   } catch {
     if (token !== playbackToken) return;
     emitState({
+      ...INITIAL_STATE,
       activeId: options.id,
       status: 'error',
       variant: options.variant,
@@ -393,7 +599,6 @@ async function playWithSpeechSynthesis(
       voiceMatch: selection.match,
       voiceLang: selection.detectedLang,
       voiceName: selection.detectedName,
-      notice: null,
       error: 'Impossible de lancer la synthèse vocale sur cet appareil.',
     });
   }
@@ -417,6 +622,7 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
 
   if (nativeUrl) {
     emitState({
+      ...INITIAL_STATE,
       activeId: options.id,
       status: 'loading',
       variant: options.variant,
@@ -424,8 +630,6 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
       voiceMatch: 'exact',
       voiceLang: options.variant === 'PT-PT' ? 'pt-PT' : 'pt-BR',
       voiceName: 'Enregistrement natif',
-      notice: null,
-      error: null,
     });
 
     const audio = new Audio(nativeUrl);
@@ -435,6 +639,7 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
     audio.oncanplay = () => {
       if (token !== playbackToken) return;
       emitState({
+        ...INITIAL_STATE,
         activeId: options.id,
         status: 'playing',
         variant: options.variant,
@@ -442,8 +647,6 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
         voiceMatch: 'exact',
         voiceLang: options.variant === 'PT-PT' ? 'pt-PT' : 'pt-BR',
         voiceName: 'Enregistrement natif',
-        notice: null,
-        error: null,
       });
     };
 
@@ -460,14 +663,11 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
         void playWithSpeechSynthesis(token, options, cleanText);
       } else {
         emitState({
+          ...INITIAL_STATE,
           activeId: options.id,
           status: 'error',
           variant: options.variant,
           sourceType: 'native',
-          voiceMatch: null,
-          voiceLang: null,
-          voiceName: null,
-          notice: null,
           error: 'Impossible de charger l’enregistrement audio.',
         });
       }
@@ -477,6 +677,7 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
       await audio.play();
       if (token === playbackToken && currentState.status !== 'playing') {
         emitState({
+          ...INITIAL_STATE,
           activeId: options.id,
           status: 'playing',
           variant: options.variant,
@@ -484,8 +685,6 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
           voiceMatch: 'exact',
           voiceLang: options.variant === 'PT-PT' ? 'pt-PT' : 'pt-BR',
           voiceName: 'Enregistrement natif',
-          notice: null,
-          error: null,
         });
       }
     } catch {
@@ -495,14 +694,11 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
         void playWithSpeechSynthesis(token, options, cleanText);
       } else {
         emitState({
+          ...INITIAL_STATE,
           activeId: options.id,
           status: 'error',
           variant: options.variant,
           sourceType: 'native',
-          voiceMatch: null,
-          voiceLang: null,
-          voiceName: null,
-          notice: null,
           error: 'La lecture audio a été bloquée par le navigateur. Cliquez à nouveau pour réessayer.',
         });
       }
@@ -512,14 +708,11 @@ export async function togglePronunciation(options: PronunciationPlayOptions): Pr
 
   if (!cleanText) {
     emitState({
+      ...INITIAL_STATE,
       activeId: options.id,
       status: 'error',
       variant: options.variant,
       sourceType: 'tts',
-      voiceMatch: null,
-      voiceLang: null,
-      voiceName: null,
-      notice: null,
       error: 'Aucun texte portugais à prononcer.',
     });
     return;

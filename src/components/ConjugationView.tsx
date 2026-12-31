@@ -19,6 +19,9 @@ import type {
 import { CONJUGATION_LESSONS } from '../data/conjugationCatalog';
 import {
   analyzeConjugatedForm,
+  formatVerbWithMeaning,
+  getBilingualDisambiguationNotes,
+  getVerbSuggestions,
   PRONOUN_GUIDES,
   searchVerbs,
   USAGE_REGISTER_LABELS,
@@ -84,6 +87,18 @@ export const ConjugationView: React.FC<ConjugationViewProps> = ({
     if (query.trim().length < 2) return [];
     return analyzeConjugatedForm(allVerbs, query).filter((a) => a.isExact);
   }, [allVerbs, query]);
+
+  const disambiguationNotes = useMemo(
+    () => getBilingualDisambiguationNotes(query),
+    [query],
+  );
+
+  const typoSuggestions = useMemo(() => {
+    if (query.trim().length < 3 || searchResults.length > 0 || reverseAnalyses.length > 0) {
+      return [];
+    }
+    return getVerbSuggestions(allVerbs, query, 5);
+  }, [allVerbs, query, searchResults.length, reverseAnalyses.length]);
 
   const selectedVerb = useMemo(
     () => (selectedVerbId ? allVerbs.find((v) => v.id === selectedVerbId) || null : null),
@@ -212,7 +227,7 @@ export const ConjugationView: React.FC<ConjugationViewProps> = ({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Rechercher un infinitif, une traduction française, une forme conjuguée (ex: fosse, têm, falámos), un temps ou une préposition…"
+                placeholder="Recherche bilingue FR ↔ PT : infinitif (apprendre, falar), sens secondaire (rester), forme conjuguée (sou, era, fosse, aprendi, falávamos)…"
                 className="w-full pl-10 pr-10 py-3 min-h-[46px] rounded-xl border border-stone-300 dark:border-emerald-900/70 bg-canvas-light dark:bg-canvas-dark text-sm text-stone-900 dark:text-stone-100 focus:outline-none focus:ring-2 focus:ring-forest-500/40"
               />
               {query && (
@@ -308,6 +323,37 @@ export const ConjugationView: React.FC<ConjugationViewProps> = ({
             </div>
           </div>
 
+          {/* Bilingual Disambiguation Banner (e.g. être -> SER & ESTAR, avoir -> TER & HAVER) */}
+          {disambiguationNotes.length > 0 && (
+            <div className="dl-card rounded-2xl border border-forest-200 dark:border-emerald-900/70 bg-forest-50/75 dark:bg-elevated-dark p-4 sm:p-5 space-y-2.5">
+              {disambiguationNotes.map((note) => (
+                <div key={note.term} className="space-y-2">
+                  <p className="text-xs sm:text-sm text-stone-800 dark:text-stone-100 leading-relaxed">
+                    <strong className="text-forest-800 dark:text-emerald-300">Nuance bilingue :</strong>{' '}
+                    {note.explanationFr}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {note.verbIds.map((id) => {
+                      const v = allVerbs.find((item) => item.id === id);
+                      if (!v) return null;
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => openVerb(id)}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-xl bg-surface-light dark:bg-surface-dark border border-forest-300 dark:border-emerald-800 text-forest-800 dark:text-emerald-300 hover:bg-forest-600 hover:text-white transition-colors cursor-pointer"
+                        >
+                          {formatVerbWithMeaning(v)}
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Reverse Conjugated Form Ambiguity Banner */}
           {reverseAnalyses.length > 0 && (
             <div className="dl-card rounded-2xl border border-iris-200 dark:border-iris-800/70 bg-iris-50/70 dark:bg-iris-950/30 p-4 sm:p-5 space-y-3">
@@ -326,13 +372,10 @@ export const ConjugationView: React.FC<ConjugationViewProps> = ({
                     className="text-left rounded-xl bg-surface-light dark:bg-surface-dark border border-iris-200/70 dark:border-iris-800/60 p-3 hover:border-forest-500 transition-colors cursor-pointer"
                   >
                     <p className="text-sm font-semibold text-stone-900 dark:text-stone-50">
-                      {a.verb.infinitive}{' '}
-                      <span className="font-mono text-[11px] font-normal text-stone-500">
-                        ({a.pronoun})
-                      </span>
+                      {formatVerbWithMeaning(a.verb)}
                     </p>
                     <p className="text-xs text-iris-700 dark:text-iris-300 mt-0.5">
-                      {a.tenseLabelFr}
+                      {a.pronoun} · {a.tenseLabelFr}
                       {a.variantNote !== 'identique' ? ` · ${a.variantNote}` : ''}
                     </p>
                     <p className="font-mono text-xs text-forest-700 dark:text-emerald-300 mt-1">
@@ -348,6 +391,7 @@ export const ConjugationView: React.FC<ConjugationViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {searchResults.map(({ verb, matchReasons }) => {
               const differs = verbHasAnyPtBrDifference(verb);
+              const displayLabel = formatVerbWithMeaning(verb);
               return (
                 <button
                   key={verb.id}
@@ -357,16 +401,21 @@ export const ConjugationView: React.FC<ConjugationViewProps> = ({
                 >
                   <div className="space-y-2">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-display text-2xl font-semibold text-stone-900 dark:text-stone-50">
-                        {verb.infinitive}
+                      <h3 className="font-display text-lg sm:text-xl font-semibold text-stone-900 dark:text-stone-50 leading-snug">
+                        {verb.infinitive.toUpperCase()}{' '}
+                        <span className="font-sans text-sm font-normal text-stone-600 dark:text-stone-300">
+                          ({displayLabel.slice(verb.infinitive.length + 2, -1)})
+                        </span>
                       </h3>
                       <span className="font-mono text-[10px] px-2 py-0.5 rounded-md bg-forest-50 dark:bg-elevated-dark text-forest-700 dark:text-emerald-300 shrink-0">
                         {verb.group}
                       </span>
                     </div>
-                    <p className="text-sm text-stone-600 dark:text-stone-300 line-clamp-2">
-                      {verb.frTranslation}
-                    </p>
+                    {verb.secondaryMeanings && verb.secondaryMeanings.length > 0 && (
+                      <p className="text-xs text-stone-500 dark:text-stone-400 truncate">
+                        Aussi : {verb.secondaryMeanings.join(', ')}
+                      </p>
+                    )}
                     <div className="flex flex-wrap gap-1.5 pt-1">
                       {verb.levels.slice(0, 3).map((lvl) => (
                         <span
@@ -408,10 +457,29 @@ export const ConjugationView: React.FC<ConjugationViewProps> = ({
           </div>
 
           {searchResults.length === 0 && (
-            <div className="rounded-2xl border border-dashed border-stone-300 dark:border-emerald-900/70 p-8 text-center space-y-2">
+            <div className="rounded-2xl border border-dashed border-stone-300 dark:border-emerald-900/70 p-8 text-center space-y-3">
               <p className="text-sm font-medium text-stone-700 dark:text-stone-200">
-                Aucun verbe trouvé pour cette recherche.
+                Aucun verbe trouvé pour « {query} ».
               </p>
+              {typoSuggestions.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
+                    Voulez-vous dire :
+                  </p>
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {typoSuggestions.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        onClick={() => openVerb(s.id)}
+                        className="px-3 py-1.5 text-xs font-semibold rounded-xl border border-forest-200 dark:border-emerald-900/70 bg-forest-50 dark:bg-elevated-dark text-forest-700 dark:text-emerald-300 hover:bg-forest-600 hover:text-white transition-colors cursor-pointer"
+                      >
+                        {formatVerbWithMeaning(s)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <button
                 type="button"
                 onClick={resetFilters}
