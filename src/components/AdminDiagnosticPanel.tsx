@@ -163,16 +163,16 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
   );
 
   return (
-    <section className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F151E] overflow-hidden text-xs sm:text-sm">
-      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-slate-50 dark:bg-[#131A24] border-b border-slate-200 dark:border-slate-800">
+    <section className="rounded-xl border border-stone-200 dark:border-emerald-900/60 bg-surface-light dark:bg-canvas-dark overflow-hidden text-xs sm:text-sm">
+      <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-canvas-light dark:bg-surface-dark border-b border-stone-200 dark:border-emerald-950/70">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100 cursor-pointer"
+          className="flex items-center gap-2 font-medium text-stone-900 dark:text-stone-100 cursor-pointer"
         >
-          <Activity className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
+          <Activity className="w-4 h-4 text-forest-600 dark:text-emerald-400" />
           <span>Diagnostic administrateur (temporaire)</span>
-          <span className="px-2 py-0.5 text-[11px] font-mono rounded bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+          <span className="px-2 py-0.5 text-[11px] font-mono rounded bg-stone-200/70 dark:bg-elevated-dark text-stone-700 dark:text-stone-300">
             {diag.buildTag}
           </span>
           <span
@@ -184,7 +184,7 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
           >
             isAdmin : {diag.isAdminResult ? 'TRUE' : 'FALSE'}
           </span>
-          {expanded ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+          {expanded ? <ChevronUp className="w-4 h-4 text-stone-500" /> : <ChevronDown className="w-4 h-4 text-stone-500" />}
         </button>
 
         <div className="flex items-center gap-2">
@@ -192,7 +192,7 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
             type="button"
             disabled={rechecking}
             onClick={onRecheck}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F151E] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-stone-300 dark:border-emerald-900/60 bg-surface-light dark:bg-canvas-dark text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-elevated-dark cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${rechecking ? 'animate-spin' : ''}`} />
             Revérifier
@@ -200,7 +200,7 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
           <button
             type="button"
             onClick={handleCopyReport}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#0F151E] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-lg border border-stone-300 dark:border-emerald-900/60 bg-surface-light dark:bg-canvas-dark text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-elevated-dark cursor-pointer"
           >
             {copiedReport ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
             {copiedReport ? 'Copié' : 'Copier'}
@@ -210,19 +210,19 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
 
       {expanded && (
         <div className="p-4 space-y-3 text-xs">
-          <p className="text-slate-500 dark:text-slate-400">
+          <p className="text-stone-500 dark:text-stone-400">
             Mode lecture seule sécurisé : aucun jeton, mot de passe, clé API ou donnée secrète n’est affiché ni transmis.
             Cet outil n’accorde aucun droit supplémentaire.
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {/* 1. Email recognition */}
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+            <div className="p-3 rounded-lg border border-stone-200 dark:border-emerald-950/70 space-y-1">
+              <div className="flex items-center gap-2 font-medium text-stone-900 dark:text-stone-100">
                 <StatusIcon ok={diag.matchesAdminEmail || diag.claimMatchesAdminEmail} />
                 <span>1. Adresse e-mail reconnue</span>
               </div>
-              <div className="text-slate-600 dark:text-slate-300 space-y-0.5 pl-6 break-all">
+              <div className="text-stone-600 dark:text-stone-300 space-y-0.5 pl-6 break-all">
                 <div>user.email : <span className="font-mono">{diag.userEmailNormalized || '(vide)'}</span></div>
                 <div>Attendu : <span className="font-mono">{ADMIN_EMAIL}</span> ({diag.matchesAdminEmail ? 'OUI' : 'NON'})</div>
                 <div>Méthode(s) : <span className="font-mono">{diag.providerIds.join(', ') || '(aucune)'}</span></div>
@@ -231,21 +231,21 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
             </div>
 
             {/* 2. UID & doc match */}
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+            <div className="p-3 rounded-lg border border-stone-200 dark:border-emerald-950/70 space-y-1">
+              <div className="flex items-center gap-2 font-medium text-stone-900 dark:text-stone-100">
                 <StatusIcon
                   ok={Boolean(diag.adminDoc?.exists && diag.adminDoc.uidFieldMatches !== false)}
                   warn={!diag.adminDoc?.exists && diag.bootstrapRulePassed}
                 />
                 <span>2. UID &amp; document /admins/&#123;uid&#125;</span>
               </div>
-              <div className="text-slate-600 dark:text-slate-300 space-y-0.5 pl-6 break-all">
+              <div className="text-stone-600 dark:text-stone-300 space-y-0.5 pl-6 break-all">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span>UID : <span className="font-mono">{diag.uid}</span></span>
                   <button
                     type="button"
                     onClick={handleCopyUid}
-                    className="px-1.5 py-0.5 text-[10px] rounded border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                    className="px-1.5 py-0.5 text-[10px] rounded border border-stone-300 dark:border-emerald-900/60 hover:bg-stone-100 dark:hover:bg-elevated-dark cursor-pointer"
                   >
                     {copiedUid ? 'Copié' : 'Copier'}
                   </button>
@@ -269,12 +269,12 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
             </div>
 
             {/* 3. emailVerified & claims */}
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+            <div className="p-3 rounded-lg border border-stone-200 dark:border-emerald-950/70 space-y-1">
+              <div className="flex items-center gap-2 font-medium text-stone-900 dark:text-stone-100">
                 <StatusIcon ok={diag.bootstrapRulePassed} warn={!diag.bootstrapRulePassed && diag.matchesAdminEmail} />
                 <span>3. emailVerified &amp; claims du jeton</span>
               </div>
-              <div className="text-slate-600 dark:text-slate-300 space-y-0.5 pl-6 break-all">
+              <div className="text-stone-600 dark:text-stone-300 space-y-0.5 pl-6 break-all">
                 <div>user.emailVerified : <span className="font-mono">{String(diag.emailVerifiedBeforeReload)} → {String(diag.emailVerifiedAfterReload)}</span> (reload : {diag.didReload ? 'oui' : 'non'})</div>
                 <div>claims chargés : <span className="font-mono">{diag.tokenLoaded ? 'oui' : 'non'}</span></div>
                 <div>claims.email : <span className="font-mono">{diag.claimEmail || '(absent)'}</span> ({diag.claimMatchesAdminEmail ? 'OUI' : 'NON'})</div>
@@ -284,15 +284,15 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
             </div>
 
             {/* 4. Server read & Firestore target */}
-            <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 space-y-1">
-              <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+            <div className="p-3 rounded-lg border border-stone-200 dark:border-emerald-950/70 space-y-1">
+              <div className="flex items-center gap-2 font-medium text-stone-900 dark:text-stone-100">
                 <StatusIcon
                   ok={Boolean(diag.adminDoc?.source === 'server' && diag.adminListCheck?.ok)}
                   warn={Boolean(diag.adminDoc?.source === 'server' && !diag.adminListCheck?.ok)}
                 />
                 <span>4. Lecture serveur Firestore &amp; cible</span>
               </div>
-              <div className="text-slate-600 dark:text-slate-300 space-y-0.5 pl-6 break-all">
+              <div className="text-stone-600 dark:text-stone-300 space-y-0.5 pl-6 break-all">
                 <div>Projet : <span className="font-mono">{FIREBASE_DIAG_TARGET.projectId}</span></div>
                 <div>Base : <span className="font-mono">{FIREBASE_DIAG_TARGET.firestoreDatabaseId}</span></div>
                 <div>
@@ -311,12 +311,12 @@ export const AdminDiagnosticPanel: React.FC<AdminDiagnosticPanelProps> = ({
           </div>
 
           {/* 5. Version & Errors */}
-          <div className={`p-3 rounded-lg border space-y-1 ${anyError ? 'border-rose-300 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/25' : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#131A24]'}`}>
-            <div className="flex items-center gap-2 font-medium text-slate-900 dark:text-slate-100">
+          <div className={`p-3 rounded-lg border space-y-1 ${anyError ? 'border-rose-300 dark:border-rose-900 bg-rose-50/70 dark:bg-rose-950/25' : 'border-stone-200 dark:border-emerald-950/70 bg-canvas-light/70 dark:bg-surface-dark'}`}>
+            <div className="flex items-center gap-2 font-medium text-stone-900 dark:text-stone-100">
               <StatusIcon ok={!anyError} />
               <span>5. Build publié &amp; erreurs détectées</span>
             </div>
-            <div className="text-slate-600 dark:text-slate-300 space-y-0.5 pl-6 break-all">
+            <div className="text-stone-600 dark:text-stone-300 space-y-0.5 pl-6 break-all">
               <div>Origine : <span className="font-mono">{diag.origin}</span> · Build : <span className="font-mono">{diag.buildTag}</span> · Contrôle : <span className="font-mono">{diag.checkedAt}</span></div>
               {diag.reloadError && <div className="text-rose-700 dark:text-rose-300">Erreur reload : {diag.reloadError}</div>}
               {diag.tokenError && <div className="text-rose-700 dark:text-rose-300">Erreur jeton : {diag.tokenError}</div>}

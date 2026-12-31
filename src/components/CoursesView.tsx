@@ -26,6 +26,7 @@ import {
 } from '../types';
 import { VideoPlayer } from './VideoPlayer';
 import { CategoryVisual, getCategoryMeta } from './CategoryVisual';
+import { parseCourseMeta } from '../lib/courseStudio';
 
 interface CoursesViewProps {
   categories?: Category[];
@@ -108,8 +109,15 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         if (selectedCategory.startsWith('std-')) {
           const stdCat = displayCategories.find((x) => x.id === selectedCategory);
           if (!stdCat) return true;
-          const catText = `${c.title} ${c.description}`.toLowerCase();
-          return catText.includes(stdCat.name.split(' ')[0].toLowerCase());
+          const catMeta = parseCourseMeta(c);
+          const catText = `${c.title} ${catMeta.plainDescription}`.toLowerCase();
+          const stopWords = new Set(['de', 'du', 'des', 'la', 'le', 'les', 'et', 'en', 'pour', 'portugais', 'portugaise', 'avec']);
+          const keywords = stdCat.name
+            .toLowerCase()
+            .replace(/[^a-zà-öø-ÿ0-9\s]/g, ' ')
+            .split(/\s+/)
+            .filter((w) => w.length >= 4 && !stopWords.has(w));
+          return keywords.length > 0 && keywords.some((kw) => catText.includes(kw));
         }
         return c.categoryId === selectedCategory;
       })
@@ -117,7 +125,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
         if (!normalizedSearch) return true;
         if (
           c.title.toLowerCase().includes(normalizedSearch) ||
-          c.description.toLowerCase().includes(normalizedSearch)
+          parseCourseMeta(c).plainDescription.toLowerCase().includes(normalizedSearch)
         ) {
           return true;
         }
@@ -447,7 +455,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 (e) => e.lessonId === lesson.id && e.published,
               ).length;
               const isPassed = Boolean(prog && prog.bestScore >= 60);
-              const isConsultedOnly = Boolean(prog && !isPassed);
+              const isCompletedNoScore = Boolean(prog && prog.status === 'completed' && !isPassed);
+              const isConsultedOnly = Boolean(prog && !isPassed && !isCompletedNoScore);
 
               return (
                 <button
@@ -457,10 +466,10 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                   className="w-full py-4 min-h-[60px] flex items-center justify-between gap-4 text-left hover:bg-forest-50/70 dark:hover:bg-elevated-dark/70 px-3 -mx-3 rounded-xl transition-colors cursor-pointer group"
                 >
                   <div className="flex items-start gap-3 min-w-0">
-                    {isPassed ? (
+                    {isPassed || isCompletedNoScore ? (
                       <CheckCircle2
                         className="w-5 h-5 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
-                        aria-label="Exercices réussis"
+                        aria-label={isPassed ? 'Exercices réussis' : 'Leçon terminée'}
                       />
                     ) : isConsultedOnly ? (
                       <Eye
@@ -521,6 +530,10 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                       <span className="hidden sm:inline font-mono text-xs font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
                         Réussi · {prog.bestScore}%
                       </span>
+                    ) : isCompletedNoScore ? (
+                      <span className="hidden sm:inline text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                        Terminée
+                      </span>
                     ) : isConsultedOnly ? (
                       <span className="hidden sm:inline text-xs font-medium text-iris-600 dark:text-iris-400">
                         Consultée
@@ -553,7 +566,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         {course.title}
                       </h2>
                       <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
-                        {course.description}
+                        {parseCourseMeta(course).plainDescription}
                       </p>
 
                       {courseLessons.length > 0 && (
@@ -612,28 +625,45 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 ) : (
                   <div className="divide-y divide-stone-200 dark:divide-emerald-950/70">
                     {courseModules.length > 0 ? (
-                      courseModules.map((mod) => {
-                        const modLessons = courseLessons.filter((l) => l.moduleId === mod.id);
-                        if (modLessons.length === 0) return null;
-                        return (
-                          <div key={mod.id} className="p-5 sm:p-6 space-y-3">
-                            <div>
-                              <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-                                {mod.title}
-                              </h3>
-                              {mod.description && (
-                                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                                  {mod.description}
-                                </p>
-                              )}
-                            </div>
+                      <>
+                        {courseModules.map((mod) => {
+                          const modLessons = courseLessons.filter((l) => l.moduleId === mod.id);
+                          if (modLessons.length === 0) return null;
+                          return (
+                            <div key={mod.id} className="p-5 sm:p-6 space-y-3">
+                              <div>
+                                <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                                  {mod.title}
+                                </h3>
+                                {mod.description && (
+                                  <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+                                    {mod.description}
+                                  </p>
+                                )}
+                              </div>
 
-                            <div className="divide-y divide-stone-100 dark:divide-emerald-950/50 border-t border-stone-100 dark:border-emerald-950/50">
-                              {modLessons.map(renderLessonRow)}
+                              <div className="divide-y divide-stone-100 dark:divide-emerald-950/50 border-t border-stone-100 dark:border-emerald-950/50">
+                                {modLessons.map(renderLessonRow)}
+                              </div>
                             </div>
-                          </div>
-                        );
-                      })
+                          );
+                        })}
+                        {(() => {
+                          const modIds = new Set(courseModules.map((m) => m.id));
+                          const orphanLessons = courseLessons.filter((l) => !modIds.has(l.moduleId));
+                          if (orphanLessons.length === 0) return null;
+                          return (
+                            <div className="p-5 sm:p-6 space-y-3">
+                              <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
+                                Autres leçons du cours
+                              </h3>
+                              <div className="divide-y divide-stone-100 dark:divide-emerald-950/50 border-t border-stone-100 dark:border-emerald-950/50">
+                                {orphanLessons.map(renderLessonRow)}
+                              </div>
+                            </div>
+                          );
+                        })()}
+                      </>
                     ) : (
                       <div className="p-5 sm:p-6 divide-y divide-stone-100 dark:divide-emerald-950/50">
                         {courseLessons.map(renderLessonRow)}

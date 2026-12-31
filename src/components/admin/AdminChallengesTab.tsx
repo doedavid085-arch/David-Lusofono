@@ -18,6 +18,7 @@ import {
 } from '../../lib/communityData';
 import { formatDateKey, formatShortDate } from '../../lib/videoUtils';
 import { VideoInputField } from './VideoInputField';
+import { ConfirmDialog } from '../ConfirmDialog';
 
 interface AdminChallengesTabProps {
   adminUid: string;
@@ -44,6 +45,8 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
   notify,
 }) => {
   const [editingId, setEditingId] = useState<string | undefined>();
+  const [deleteTarget, setDeleteTarget] = useState<DailyChallenge | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [dateKey, setDateKey] = useState(formatDateKey());
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -190,11 +193,11 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <form
         onSubmit={handleSave}
-        className="lg:col-span-6 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-4 h-fit"
+        className="lg:col-span-6 border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl p-6 space-y-4 h-fit"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
+            <Calendar className="w-4 h-4 text-forest-600 dark:text-emerald-400" />
             <h3 className="font-display text-xl font-semibold">
               {editingId ? 'Modifier le défi' : 'Créer un défi quotidien'}
             </h3>
@@ -203,14 +206,14 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
             className={`font-mono text-xs font-semibold tabular-nums ${
               questions.length === 10
                 ? 'text-emerald-700 dark:text-emerald-400'
-                : 'text-[#9C7222] dark:text-[#D4AD5F]'
+                : 'text-terracotta-600 dark:text-terracotta-400'
             }`}
           >
             {questions.length}/10 questions
           </span>
         </div>
 
-        <p className="text-xs text-slate-500 dark:text-slate-400">
+        <p className="text-xs text-stone-500 dark:text-stone-400">
           Accessible gratuitement à tous les apprenants inscrits. Exactement 10 questions requises pour publier.
         </p>
 
@@ -220,12 +223,12 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
             required
             value={dateKey}
             onChange={(e) => setDateKey(e.target.value)}
-            className="px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            className="px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
           />
           <select
             value={category}
             onChange={(e) => setCategory(e.target.value as ChallengeCategory)}
-            className="px-2.5 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            className="px-2.5 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
           >
             {Object.entries(CHALLENGE_CATEGORY_LABELS).map(([k, label]) => (
               <option key={k} value={k}>
@@ -240,20 +243,20 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
           placeholder="Titre du défi (ex. SER ou ESTAR en 10 questions)"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          className="w-full px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
         />
         <textarea
           rows={2}
           placeholder="Présentation courte du défi (optionnel)"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          className="w-full px-3 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          className="w-full px-3 py-2 text-xs bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
         />
         <div className="grid grid-cols-2 gap-2">
           <select
             value={level}
             onChange={(e) => setLevel(e.target.value as CEFRLevelOrAll)}
-            className="px-2.5 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            className="px-2.5 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
           >
             <option value="ALL">Tous niveaux</option>
             {CEFR_LEVELS.map((l) => (
@@ -265,7 +268,7 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
           <select
             value={variant}
             onChange={(e) => setVariant(e.target.value as ContentVariant)}
-            className="px-2.5 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            className="px-2.5 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
           >
             <option value="BOTH">PT-PT &amp; PT-BR</option>
             <option value="PT-PT">PT-PT</option>
@@ -294,19 +297,19 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
             placeholder="Explication accompagnant la vidéo du défi (optionnel)"
             value={videoExplanation}
             onChange={(e) => setVideoExplanation(e.target.value)}
-            className="w-full px-3 py-1.5 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+            className="w-full px-3 py-1.5 text-xs bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
           />
         )}
 
         {/* Question builder */}
-        <div className="p-4 rounded-lg bg-slate-50 dark:bg-[#0F151E] border border-slate-200 dark:border-slate-800 space-y-2.5">
+        <div className="p-4 rounded-lg bg-canvas-light dark:bg-canvas-dark border border-stone-200 dark:border-emerald-950/70 space-y-2.5">
           <div className="flex items-center justify-between">
             <p className="text-xs font-semibold">
               Ajouter la question {Math.min(10, questions.length + 1)}/10
             </p>
-            <div className="w-24 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+            <div className="w-24 h-1.5 bg-stone-200 dark:bg-elevated-dark rounded-full overflow-hidden">
               <div
-                className="h-full bg-[#1B4D89] dark:bg-[#60A5FA]"
+                className="h-full bg-forest-600 dark:bg-emerald-400"
                 style={{ width: `${(questions.length / 10) * 100}%` }}
               />
             </div>
@@ -314,7 +317,7 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
           <select
             value={qType}
             onChange={(e) => setQType(e.target.value as ChallengeQuestion['type'])}
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#131A24] border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full px-2.5 py-1.5 text-xs bg-surface-light dark:bg-surface-dark border border-stone-300 dark:border-emerald-900/60 rounded-md"
           >
             {Object.entries(QUESTION_TYPE_LABELS).map(([k, label]) => (
               <option key={k} value={k}>
@@ -327,7 +330,7 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
             placeholder="Énoncé de la question"
             value={qPrompt}
             onChange={(e) => setQPrompt(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#131A24] border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full px-2.5 py-1.5 text-xs bg-surface-light dark:bg-surface-dark border border-stone-300 dark:border-emerald-900/60 rounded-md"
           />
           {qType === 'qcm' && (
             <input
@@ -335,7 +338,7 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
               placeholder="Options (séparées par des virgules)"
               value={qOptions}
               onChange={(e) => setQOptions(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#131A24] border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full px-2.5 py-1.5 text-xs bg-surface-light dark:bg-surface-dark border border-stone-300 dark:border-emerald-900/60 rounded-md"
             />
           )}
           <input
@@ -343,14 +346,14 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
             placeholder="Bonne réponse exacte"
             value={qCorrect}
             onChange={(e) => setQCorrect(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#131A24] border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full px-2.5 py-1.5 text-xs bg-surface-light dark:bg-surface-dark border border-stone-300 dark:border-emerald-900/60 rounded-md"
           />
           <textarea
             rows={2}
             placeholder="Correction détaillée / explication"
             value={qExplanation}
             onChange={(e) => setQExplanation(e.target.value)}
-            className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#131A24] border border-slate-300 dark:border-slate-700 rounded-md"
+            className="w-full px-2.5 py-1.5 text-xs bg-surface-light dark:bg-surface-dark border border-stone-300 dark:border-emerald-900/60 rounded-md"
           />
           <VideoInputField
             adminUid={adminUid}
@@ -371,14 +374,14 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
               placeholder="Note vidéo (optionnel)"
               value={qVideoExplanation}
               onChange={(e) => setQVideoExplanation(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-[#131A24] border border-slate-300 dark:border-slate-700 rounded-md"
+              className="w-full px-2.5 py-1.5 text-xs bg-surface-light dark:bg-surface-dark border border-stone-300 dark:border-emerald-900/60 rounded-md"
             />
           )}
           <button
             type="button"
             disabled={questions.length >= 10}
             onClick={addQuestion}
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-slate-800 dark:bg-slate-700 text-white rounded-md cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium bg-forest-700 dark:bg-forest-600 text-white rounded-md cursor-pointer disabled:opacity-50"
           >
             <Plus className="w-3.5 h-3.5" />
             Ajouter la question
@@ -390,12 +393,12 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
             {questions.map((q, idx) => (
               <div
                 key={q.id}
-                className="flex items-center justify-between text-xs p-2 rounded-md border border-slate-200 dark:border-slate-800"
+                className="flex items-center justify-between text-xs p-2 rounded-md border border-stone-200 dark:border-emerald-950/70"
               >
                 <span className="truncate flex items-center gap-1.5">
-                  <span className="font-mono text-slate-400">{idx + 1}.</span>
+                  <span className="font-mono text-stone-400">{idx + 1}.</span>
                   <span className="truncate">{q.prompt}</span>
-                  {q.videoUrl && <Film className="w-3 h-3 text-[#1B4D89] shrink-0" />}
+                  {q.videoUrl && <Film className="w-3 h-3 text-forest-600 shrink-0" />}
                 </span>
                 <button
                   type="button"
@@ -409,7 +412,7 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
           </div>
         )}
 
-        <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300">
+        <label className="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300">
           <input
             type="checkbox"
             checked={published}
@@ -421,7 +424,7 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
         <div className="flex items-center gap-3">
           <button
             type="submit"
-            className="px-4 py-2 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer"
+            className="px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl transition-colors cursor-pointer"
           >
             {editingId ? 'Mettre à jour le défi' : 'Enregistrer le défi'}
           </button>
@@ -429,7 +432,7 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
             <button
               type="button"
               onClick={resetForm}
-              className="text-xs text-slate-500 hover:underline cursor-pointer"
+              className="text-xs text-stone-500 hover:underline cursor-pointer"
             >
               Annuler
             </button>
@@ -438,12 +441,12 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
       </form>
 
       <div className="lg:col-span-6 space-y-6">
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
-          <div className="p-4 text-xs font-semibold text-slate-500">
+        <div className="border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl divide-y divide-stone-200 dark:divide-emerald-950/70">
+          <div className="p-4 text-xs font-semibold text-stone-500">
             Défis programmés &amp; publiés ({challenges.length})
           </div>
           {challenges.length === 0 ? (
-            <p className="p-6 text-sm text-slate-500">Aucun défi quotidien programmé.</p>
+            <p className="p-6 text-sm text-stone-500">Aucun défi quotidien programmé.</p>
           ) : (
             challenges.map((ch) => {
               const count = attempts.filter((a) => a.challengeId === ch.id).length;
@@ -452,9 +455,9 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
                   <div className="min-w-0">
                     <p className="text-sm font-medium truncate flex items-center gap-1.5">
                       {ch.title}
-                      {ch.videoUrl && <Film className="w-3.5 h-3.5 text-[#1B4D89] shrink-0" />}
+                      {ch.videoUrl && <Film className="w-3.5 h-3.5 text-forest-600 shrink-0" />}
                     </p>
-                    <p className="text-xs text-slate-500 font-mono">
+                    <p className="text-xs text-stone-500 font-mono">
                       {ch.dateKey} · {ch.level} · {ch.questions.length} q. ·{' '}
                       {ch.published ? 'Publié' : 'Brouillon'} · {count} participation{count > 1 ? 's' : ''}
                     </p>
@@ -464,19 +467,15 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
                       type="button"
                       title="Modifier"
                       onClick={() => loadForEdit(ch)}
-                      className="p-2 text-slate-500 hover:text-[#1B4D89] cursor-pointer"
+                      className="p-2 text-stone-500 hover:text-forest-600 cursor-pointer"
                     >
                       <Edit3 className="w-4 h-4" />
                     </button>
                     <button
                       type="button"
                       title="Supprimer"
-                      onClick={async () => {
-                        await adminDeleteDailyChallenge(ch.id);
-                        await onRefresh();
-                        notify('ok', 'Défi supprimé.');
-                      }}
-                      className="p-2 text-slate-500 hover:text-rose-600 cursor-pointer"
+                      onClick={() => setDeleteTarget(ch)}
+                      className="p-2 text-stone-500 hover:text-rose-600 cursor-pointer"
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
@@ -488,13 +487,13 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
         </div>
 
         {/* Participations table */}
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl divide-y divide-slate-200 dark:divide-slate-800">
-          <div className="p-4 flex items-center gap-2 text-xs font-semibold text-slate-500">
+        <div className="border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl divide-y divide-stone-200 dark:divide-emerald-950/70">
+          <div className="p-4 flex items-center gap-2 text-xs font-semibold text-stone-500">
             <Users className="w-3.5 h-3.5" />
             Participations récentes ({attempts.length})
           </div>
           {attempts.length === 0 ? (
-            <p className="p-6 text-sm text-slate-500">
+            <p className="p-6 text-sm text-stone-500">
               Aucune participation enregistrée pour le moment.
             </p>
           ) : (
@@ -504,11 +503,11 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
                   <p className="font-medium text-sm truncate">
                     {att.challengeTitle || `Défi du ${att.dateKey}`}
                   </p>
-                  <p className="text-slate-500 font-mono">
+                  <p className="text-stone-500 font-mono">
                     {att.dateKey} · Apprenant {att.userId.slice(0, 8)}… · {formatShortDate(att.createdAt)}
                   </p>
                 </div>
-                <span className="font-mono font-semibold text-[#1B4D89] dark:text-[#60A5FA] tabular-nums shrink-0">
+                <span className="font-mono font-semibold text-forest-600 dark:text-emerald-400 tabular-nums shrink-0">
                   {att.correctCount}/{att.totalQuestions} ({att.scorePercent}%)
                 </span>
               </div>
@@ -516,6 +515,32 @@ export const AdminChallengesTab: React.FC<AdminChallengesTabProps> = ({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Supprimer ce défi quotidien ?"
+        description={
+          deleteTarget
+            ? `Le défi « ${deleteTarget.title} » (${deleteTarget.dateKey}) sera définitivement supprimé de Firestore.`
+            : ''
+        }
+        busy={deleting}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await adminDeleteDailyChallenge(deleteTarget.id);
+            await onRefresh();
+            setDeleteTarget(null);
+            notify('ok', 'Défi supprimé.');
+          } catch {
+            notify('err', 'Impossible de supprimer ce défi.');
+          } finally {
+            setDeleting(false);
+          }
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

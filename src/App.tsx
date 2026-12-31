@@ -1234,7 +1234,7 @@ export default function App() {
                         ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-200'
                         : verificationFeedback.type === 'error'
                           ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-900 dark:text-rose-200'
-                          : 'border-amber-300/80 dark:border-amber-700 bg-white/80 dark:bg-[#131A24] text-amber-900 dark:text-amber-100'
+                          : 'border-amber-300/80 dark:border-amber-700 bg-surface-light/85 dark:bg-surface-dark text-amber-900 dark:text-amber-100'
                     }`}
                   >
                     {verificationFeedback.type === 'success' ? (
@@ -1383,6 +1383,7 @@ export default function App() {
                 lessons={lessons}
                 progress={progress}
                 results={results}
+                challengeAttempts={challengeAttempts}
                 onOpenLesson={handleOpenLesson}
                 onOpenAuth={openAuth}
               />

@@ -7,6 +7,7 @@ import {
 } from '../../types';
 import { adminDeleteAnnouncement, adminSaveAnnouncement } from '../../lib/communityData';
 import { formatShortDate, isValidHttpsUrl } from '../../lib/videoUtils';
+import { ConfirmDialog } from '../ConfirmDialog';
 
 interface AdminAnnouncementsTabProps {
   adminUid: string;
@@ -31,6 +32,7 @@ export const AdminAnnouncementsTab: React.FC<AdminAnnouncementsTabProps> = ({
   const [actionLabel, setActionLabel] = useState('');
   const [actionTarget, setActionTarget] = useState('courses');
   const [busy, setBusy] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Announcement | null>(null);
 
   const resetForm = () => {
     setEditingId(undefined);
@@ -98,7 +100,7 @@ export const AdminAnnouncementsTab: React.FC<AdminAnnouncementsTabProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <form
         onSubmit={handleSubmit}
-        className="lg:col-span-5 border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl p-6 space-y-3 h-fit"
+        className="lg:col-span-5 border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl p-6 space-y-3 h-fit"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -202,7 +204,7 @@ export const AdminAnnouncementsTab: React.FC<AdminAnnouncementsTabProps> = ({
         </button>
       </form>
 
-      <div className="lg:col-span-7 border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl divide-y divide-stone-200 dark:divide-emerald-950/70 h-fit">
+      <div className="lg:col-span-7 border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl divide-y divide-stone-200 dark:divide-emerald-950/70 h-fit">
         {announcements.length === 0 ? (
           <p className="p-8 text-center text-sm text-stone-500">Aucune actualité publiée.</p>
         ) : (
@@ -243,11 +245,7 @@ export const AdminAnnouncementsTab: React.FC<AdminAnnouncementsTabProps> = ({
                 <button
                   type="button"
                   title="Supprimer"
-                  onClick={async () => {
-                    await adminDeleteAnnouncement(a.id);
-                    await onRefresh();
-                    notify('ok', 'Actualité supprimée.');
-                  }}
+                  onClick={() => setDeleteTarget(a)}
                   className="p-1.5 text-stone-500 hover:text-rose-600 cursor-pointer"
                 >
                   <Trash2 className="w-4 h-4" />
@@ -257,6 +255,32 @@ export const AdminAnnouncementsTab: React.FC<AdminAnnouncementsTabProps> = ({
           ))
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Supprimer cette actualité ?"
+        description={
+          deleteTarget
+            ? `L’actualité « ${deleteTarget.title} » sera définitivement supprimée de Firestore.`
+            : ''
+        }
+        busy={busy}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setBusy(true);
+          try {
+            await adminDeleteAnnouncement(deleteTarget.id);
+            await onRefresh();
+            setDeleteTarget(null);
+            notify('ok', 'Actualité supprimée.');
+          } catch {
+            notify('err', 'Impossible de supprimer cette actualité.');
+          } finally {
+            setBusy(false);
+          }
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

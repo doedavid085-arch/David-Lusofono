@@ -23,7 +23,6 @@ import {
 } from 'lucide-react';
 import {
   DEFAULT_SERIES_SIZE,
-  EXERCISE_TYPE_LABELS,
   type Exercise,
   type Lesson,
   type VariantChoice,
@@ -33,13 +32,32 @@ import {
   evaluateExerciseSeries,
   getUnansweredQuestionNumbers,
   isExerciseAnswerCorrect,
+  isExerciseAnswered,
 } from '../lib/exerciseEval';
+import {
+  deterministicShuffle,
+  encodeMatchingAnswer,
+  formatMatchingCorrectDisplay,
+  getLogicalExerciseHint,
+  getLogicalExerciseType,
+  LOGICAL_EXERCISE_TYPE_LABELS,
+  parseMatchingAnswer,
+  parseMatchingPairs,
+  parseOrderingSegments,
+} from '../lib/exerciseFormats';
 import {
   extractQuotedPortugueseSegments,
   stopAllPronunciation,
 } from '../lib/pronunciation';
 import { PdfPreview, VideoPlayer } from './VideoPlayer';
 import { AudioPronounceButton } from './AudioPronounceButton';
+import { LessonStructuredContentView, RichTextBlock } from './RichContentRenderer';
+import { TeacherVoicePlayer } from './TeacherVoicePlayer';
+import {
+  parseLessonStructuredContent,
+  splitLessonAttachments,
+  TEACHING_MODE_META,
+} from '../lib/courseStudio';
 
 interface LessonPlayerViewProps {
   lesson: Lesson;
@@ -141,17 +159,45 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
         ? lesson.variant
         : preferredVariant,
     );
-    setActiveTab('lesson');
-    setCurrentExIndex(0);
     return () => {
       stopAllPronunciation();
     };
   }, [lesson.id, lesson.variant, preferredVariant]);
 
-  const explanationExpressions = useMemo(
-    () => extractQuotedPortugueseSegments(lesson.explanation),
+  useEffect(() => {
+    setActiveTab('lesson');
+    setCurrentExIndex(0);
+    setAnswers({});
+    setSubmitted({});
+    setSavedSuccess(false);
+    setSaveError('');
+    setIncompleteNotice('');
+    setOpenPdfUrl(null);
+    setSecondsLeft(null);
+  }, [lesson.id]);
+
+  const parsedLessonContent = useMemo(
+    () => parseLessonStructuredContent(lesson.explanation),
     [lesson.explanation],
   );
+
+  const { teacherVoices, documents: lessonDocuments } = useMemo(
+    () => splitLessonAttachments(lesson.attachments),
+    [lesson.attachments],
+  );
+
+  const explanationExpressions = useMemo(() => {
+    const cleanText = parsedLessonContent.isStructured
+      ? [
+          parsedLessonContent.ptText,
+          parsedLessonContent.frExplanation,
+          parsedLessonContent.ptDifferences,
+        ]
+          .filter(Boolean)
+          .join('\n')
+      : parsedLessonContent.frExplanation;
+    return extractQuotedPortugueseSegments(cleanText);
+  }, [parsedLessonContent]);
   const grammarExpressions = useMemo(
     () => extractQuotedPortugueseSegments(lesson.grammarRules),
     [lesson.grammarRules],
@@ -286,6 +332,46 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
     const userVal = answers[ex.id] || '';
     const isDone = Boolean(submitted[ex.id]);
     const isRight = isDone && checkIsCorrect(ex, userVal);
+    const logicalType = getLogicalExerciseType(ex);
+    const displayHint = getLogicalExerciseHint(ex);
+    const matchingPairs = logicalType === 'matching' ? parseMatchingPairs(ex) : [];
+    const shuffledRights =
+      logicalType === 'matching'
+        ? deterministicShuffle(
+            matchingPairs.map((p) => p.right),
+            `${ex.id}-match`,
+          )
+        : [];
+    const currentMapping = logicalType === 'matching' ? parseMatchingAnswer(userVal) : {};
+    const orderedLefts = matchingPairs.map((p) => p.left);
+
+    const orderingSegments = logicalType === 'ordering' ? parseOrderingSegments(ex) : [];
+    const shuffledSegments =
+      logicalType === 'ordering'
+        ? deterministicShuffle(orderingSegments, `${ex.id}-order`)
+        : [];
+    const selectedOrder =
+      logicalType === 'ordering' && userVal.trim()
+        ? userVal.split(' ').filter(Boolean)
+        : [];
+
+    // Track remaining occurrences so duplicate words stay selectable cleanly
+    const usedCounts = new Map<string, number>();
+    if (logicalType === 'ordering') {
+      for (const word of selectedOrder) {
+        usedCounts.set(word, (usedCounts.get(word) || 0) + 1);
+      }
+    }
+    const availablePool: { seg: string; used: boolean; key: string }[] = [];
+    if (logicalType === 'ordering') {
+      const seen = new Map<string, number>();
+      shuffledSegments.forEach((seg, si) => {
+        const occ = (seen.get(seg) || 0) + 1;
+        seen.set(seg, occ);
+        const isUsed = occ <= (usedCounts.get(seg) || 0);
+        availablePool.push({ seg, used: isUsed, key: `${seg}-${si}` });
+      });
+    }
 
     return (
       <div
@@ -294,7 +380,7 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
       >
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500 dark:text-stone-400">
           <span className="font-medium text-forest-600 dark:text-emerald-400">
-            Question {idx + 1} / {lessonExercises.length} · {EXERCISE_TYPE_LABELS[ex.type]}
+            Question {idx + 1} / {lessonExercises.length} · {LOGICAL_EXERCISE_TYPE_LABELS[logicalType]}
           </span>
           <span className="font-mono tabular-nums">{ex.points} pt{ex.points > 1 ? 's' : ''}</span>
         </div>
@@ -341,14 +427,14 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
             />
           )}
 
-        {ex.sentenceWithGap && (
+        {displayHint && (
           <div className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-surface-light dark:bg-surface-dark border border-stone-200 dark:border-emerald-950/70">
             <p className="font-mono text-sm sm:text-base text-stone-900 dark:text-stone-100">
-              {ex.sentenceWithGap}
+              {displayHint}
             </p>
-            {!ex.sentenceWithGap.includes('_') && (
+            {!displayHint.includes('_') && logicalType !== 'matching' && logicalType !== 'ordering' && (
               <AudioPronounceButton
-                text={ex.sentenceWithGap}
+                text={displayHint}
                 variant={audioVariant}
                 size="icon"
                 showVariantLabel
@@ -357,7 +443,106 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
           </div>
         )}
 
-        {ex.type === 'qcm' ? (
+        {logicalType === 'matching' ? (
+          <div className="space-y-2.5 pt-1">
+            {matchingPairs.map((pair) => {
+              const chosen = currentMapping[pair.left] || '';
+              return (
+                <div
+                  key={pair.left}
+                  className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center p-3 rounded-xl border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark"
+                >
+                  <span className="sm:col-span-5 text-sm font-semibold text-stone-900 dark:text-stone-50">
+                    {pair.left}
+                  </span>
+                  <span className="hidden sm:block sm:col-span-1 text-center text-stone-400">
+                    →
+                  </span>
+                  <select
+                    disabled={isDone}
+                    value={chosen}
+                    onChange={(e) => {
+                      const nextMap = { ...currentMapping };
+                      if (e.target.value) nextMap[pair.left] = e.target.value;
+                      else delete nextMap[pair.left];
+                      setAnswers((prev) => ({
+                        ...prev,
+                        [ex.id]: encodeMatchingAnswer(nextMap, orderedLefts),
+                      }));
+                      setIncompleteNotice('');
+                    }}
+                    className="sm:col-span-6 w-full min-h-[42px] px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/70 rounded-lg text-stone-900 dark:text-stone-100"
+                  >
+                    <option value="">Choisir la correspondance…</option>
+                    {shuffledRights.map((r) => (
+                      <option key={r} value={r}>
+                        {r}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              );
+            })}
+          </div>
+        ) : logicalType === 'ordering' ? (
+          <div className="space-y-3 pt-1">
+            <div className="min-h-[54px] p-3 rounded-xl border-2 border-dashed border-stone-300 dark:border-emerald-900/70 bg-surface-light dark:bg-surface-dark flex flex-wrap gap-2 items-center">
+              {selectedOrder.length === 0 ? (
+                <span className="text-xs text-stone-400">
+                  Touchez les mots ci-dessous dans le bon ordre…
+                </span>
+              ) : (
+                selectedOrder.map((seg, si) => (
+                  <button
+                    key={`${seg}-sel-${si}`}
+                    type="button"
+                    disabled={isDone}
+                    onClick={() => {
+                      const next = selectedOrder.filter((_, idxRm) => idxRm !== si);
+                      setAnswers((prev) => ({ ...prev, [ex.id]: next.join(' ') }));
+                      setIncompleteNotice('');
+                    }}
+                    className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-forest-600 text-white hover:bg-forest-700 cursor-pointer disabled:cursor-default"
+                  >
+                    {seg}
+                  </button>
+                ))
+              )}
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              {availablePool.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  disabled={isDone || item.used}
+                  onClick={() => {
+                    const next = [...selectedOrder, item.seg];
+                    setAnswers((prev) => ({ ...prev, [ex.id]: next.join(' ') }));
+                    setIncompleteNotice('');
+                  }}
+                  className={`px-3 py-2 min-h-[40px] text-sm font-medium rounded-lg border transition-colors cursor-pointer disabled:cursor-default ${
+                    item.used
+                      ? 'opacity-30 border-stone-200 dark:border-emerald-950/60 bg-stone-100 dark:bg-canvas-dark text-stone-400'
+                      : 'border-stone-300 dark:border-emerald-900/70 bg-surface-light dark:bg-surface-dark text-stone-900 dark:text-stone-100 hover:border-forest-500'
+                  }`}
+                >
+                  {item.seg}
+                </button>
+              ))}
+            </div>
+
+            {!isDone && selectedOrder.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setAnswers((prev) => ({ ...prev, [ex.id]: '' }))}
+                className="text-xs text-stone-500 hover:underline cursor-pointer"
+              >
+                Réinitialiser l’ordre
+              </button>
+            )}
+          </div>
+        ) : ex.type === 'qcm' ? (
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
             {ex.options.map((opt, optIdx) => {
               const selected = userVal === opt;
@@ -445,11 +630,14 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                 ) : (
                   <>
                     <XCircle className="w-4 h-4 shrink-0" />
-                    Réponse attendue : {ex.correctAnswer}
+                    Réponse attendue :{' '}
+                    {logicalType === 'matching'
+                      ? formatMatchingCorrectDisplay(ex)
+                      : ex.correctAnswer}
                   </>
                 )}
               </span>
-              {ex.correctAnswer && (
+              {ex.correctAnswer && logicalType !== 'matching' && (
                 <AudioPronounceButton
                   text={ex.correctAnswer}
                   variant={audioVariant}
@@ -567,19 +755,35 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
         />
       )}
 
+      {/* Teaching mode context (only when explicitly voice mode) */}
+      {parsedLessonContent.teachingMode === 'voice' && teacherVoices.length > 0 && (
+        <div className="rounded-xl border border-iris-200 dark:border-iris-400/30 bg-iris-50/50 dark:bg-iris-600/10 px-4 py-2.5 text-xs font-medium text-iris-700 dark:text-iris-300">
+          {TEACHING_MODE_META.voice.label} · Écoutez l’explication de l’enseignant ci-dessous.
+        </div>
+      )}
+
+      {/* Teacher Voice Explanations (clearly distinct from PT pronunciation buttons) */}
+      {teacherVoices.length > 0 && (
+        <div className="space-y-3">
+          {teacherVoices.map((voice, idx) => (
+            <TeacherVoicePlayer key={`${voice.url}-${idx}`} voice={voice} />
+          ))}
+        </div>
+      )}
+
       {/* Attachments / PDF Viewer */}
-      {lesson.attachments && lesson.attachments.length > 0 && (
+      {lessonDocuments.length > 0 && (
         <div className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-4 sm:p-5 space-y-3">
           <p className="text-xs font-semibold text-stone-700 dark:text-stone-200 flex items-center gap-1.5">
             <Paperclip className="w-3.5 h-3.5 text-iris-600 dark:text-iris-400" />
-            Supports joints à la leçon
+            Supports et documents PDF joints à la leçon
           </p>
           <div className="flex flex-wrap gap-2.5">
-            {lesson.attachments.map((att, idx) => {
+            {lessonDocuments.map((att, idx) => {
               const isPdf = att.kind === 'pdf' || isPdfUrl(att.url);
               return isPdf ? (
                 <button
-                  key={idx}
+                  key={`${att.url}-${idx}`}
                   type="button"
                   onClick={() => setOpenPdfUrl((prev) => (prev === att.url ? null : att.url))}
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium text-iris-600 dark:text-iris-400 bg-iris-50 dark:bg-iris-600/15 border border-iris-100 dark:border-iris-400/30 rounded-xl hover:opacity-90 cursor-pointer"
@@ -589,7 +793,7 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                 </button>
               ) : (
                 <a
-                  key={idx}
+                  key={`${att.url}-${idx}`}
                   href={att.url}
                   target="_blank"
                   rel="noopener noreferrer"
@@ -604,7 +808,7 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
           {openPdfUrl && (
             <PdfPreview
               url={openPdfUrl}
-              title={lesson.attachments.find((a) => a.url === openPdfUrl)?.title || 'Support PDF'}
+              title={lessonDocuments.find((a) => a.url === openPdfUrl)?.title || 'Support PDF'}
             />
           )}
         </div>
@@ -676,8 +880,8 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                 Explication de la leçon
               </h2>
             </div>
-            <div className="text-[15px] sm:text-base text-stone-700 dark:text-stone-200 leading-[1.75] whitespace-pre-line max-w-3xl">
-              {lesson.explanation}
+            <div className="max-w-3xl">
+              <LessonStructuredContentView explanation={lesson.explanation} />
             </div>
             {explanationExpressions.length > 0 && (
               <div className="pt-5 border-t border-stone-200 dark:border-emerald-950/70 space-y-3">
@@ -710,8 +914,12 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                 Règles grammaticales
               </h2>
             </div>
-            <div className="text-[15px] sm:text-base text-stone-800 dark:text-stone-200 leading-[1.75] whitespace-pre-line bg-iris-50/50 dark:bg-canvas-dark border border-iris-100 dark:border-iris-400/20 rounded-2xl p-5 sm:p-6">
-              {lesson.grammarRules || 'Aucune règle spécifique renseignée pour cette leçon.'}
+            <div className="bg-iris-50/50 dark:bg-canvas-dark border border-iris-100 dark:border-iris-400/20 rounded-2xl p-5 sm:p-6">
+              {lesson.grammarRules ? (
+                <RichTextBlock content={lesson.grammarRules} />
+              ) : (
+                <p className="text-sm text-stone-500">Aucune règle spécifique renseignée pour cette leçon.</p>
+              )}
             </div>
             {grammarExpressions.length > 0 && (
               <div className="space-y-2.5 pt-2">
@@ -1006,13 +1214,27 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                     </span>
                     <span>
                       {unansweredNumbers.length > 0
-                        ? 'Correction à la fin des 10 questions'
+                        ? `Correction à la fin des ${lessonExercises.length} questions`
                         : 'Prêt à valider !'}
                     </span>
                   </div>
+                  {lessonExercises.length < DEFAULT_SERIES_SIZE && (
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                      Cette série contient actuellement {lessonExercises.length} question{lessonExercises.length > 1 ? 's' : ''} publiée{lessonExercises.length > 1 ? 's' : ''} sur la cible standard de {DEFAULT_SERIES_SIZE}.
+                    </p>
+                  )}
+                  {secondsLeft === 0 && !allSubmitted && (
+                    <div
+                      role="status"
+                      className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 text-xs text-amber-900 dark:text-amber-100"
+                    >
+                      <Clock className="w-4 h-4 shrink-0" />
+                      <span>Temps imparti écoulé : terminez vos réponses puis cliquez sur « Valider » pour voir la correction.</span>
+                    </div>
+                  )}
                   <div className="grid grid-cols-5 sm:grid-cols-10 gap-1.5">
                     {lessonExercises.map((ex, i) => {
-                      const hasAns = Boolean((answers[ex.id] || '').trim());
+                      const hasAns = isExerciseAnswered(ex, answers[ex.id] || '');
                       const isCurrent = exerciseStepMode && i === currentExIndex;
                       return (
                         <button

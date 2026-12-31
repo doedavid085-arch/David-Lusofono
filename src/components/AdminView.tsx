@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
+  LayoutDashboard,
+  FolderKanban,
   BookOpen,
-  FolderOpen,
+  FileEdit,
   CheckSquare,
   Calendar,
   BarChart2,
@@ -13,6 +15,9 @@ import {
   Loader2,
   Video,
   Mail,
+  FileText,
+  Headphones,
+  Film,
 } from 'lucide-react';
 import type {
   Announcement,
@@ -28,7 +33,10 @@ import type {
   PollVote,
 } from '../types';
 import { adminSeedStarterCurriculum } from '../lib/dataService';
+import { AdminDashboardTab } from './admin/AdminDashboardTab';
+import { AdminCategoriesTab } from './admin/AdminCategoriesTab';
 import { AdminCoursesTab } from './admin/AdminCoursesTab';
+import { AdminLibrarySection } from './admin/AdminLibrarySection';
 import { AdminMediaTab } from './admin/AdminMediaTab';
 import { AdminExercisesTab } from './admin/AdminExercisesTab';
 import { AdminChallengesTab } from './admin/AdminChallengesTab';
@@ -37,6 +45,8 @@ import { AdminAnnouncementsTab } from './admin/AdminAnnouncementsTab';
 import { AdminLearnersTab } from './admin/AdminLearnersTab';
 import { AdminLiveClassesTab } from './admin/AdminLiveClassesTab';
 import { AdminRemindersTab } from './admin/AdminRemindersTab';
+import { LessonPreviewModal } from './admin/LessonPreviewModal';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface AdminViewProps {
   adminUid: string;
@@ -62,14 +72,19 @@ interface AdminViewProps {
 }
 
 type AdminTab =
+  | 'dashboard'
+  | 'categories'
   | 'courses'
-  | 'live'
-  | 'media'
+  | 'lessons'
   | 'exercises'
-  | 'challenges'
-  | 'polls'
+  | 'pdfs'
+  | 'audio'
+  | 'videos'
   | 'announcements'
   | 'learners'
+  | 'live'
+  | 'challenges'
+  | 'polls'
   | 'reminders';
 
 export const AdminView: React.FC<AdminViewProps> = ({
@@ -91,13 +106,36 @@ export const AdminView: React.FC<AdminViewProps> = ({
   onEnterLiveRoom,
   onJoinExistingLive,
 }) => {
-  const [tab, setTab] = useState<AdminTab>('courses');
+  const [tab, setTab] = useState<AdminTab>('dashboard');
+  const [categoryInitialKey, setCategoryInitialKey] = useState<string | null>(null);
+  const [courseRequest, setCourseRequest] = useState<{
+    categoryId?: string | null;
+    editCourse?: Course | null;
+    lessonCourseFilter?: string | null;
+    nonce: number;
+  } | null>(null);
+  const [exerciseLessonRequest, setExerciseLessonRequest] = useState<{
+    lessonId: string;
+    nonce: number;
+  } | null>(null);
+  const [studioDirty, setStudioDirty] = useState(false);
+  const [pendingTab, setPendingTab] = useState<AdminTab | null>(null);
+  const [previewCourse, setPreviewCourse] = useState<Course | null>(null);
   const [busy, setBusy] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const notify = (type: 'ok' | 'err', text: string) => {
     setFeedback({ type, text });
     setTimeout(() => setFeedback(null), 5000);
+  };
+
+  const requestTabChange = (nextTab: AdminTab) => {
+    if (nextTab === tab) return;
+    if (studioDirty && (tab === 'courses' || tab === 'lessons')) {
+      setPendingTab(nextTab);
+    } else {
+      setTab(nextTab);
+    }
   };
 
   const handleSeed = async () => {
@@ -114,25 +152,30 @@ export const AdminView: React.FC<AdminViewProps> = ({
   };
 
   const tabs: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
+    { id: 'dashboard', label: 'Vue d’ensemble', icon: LayoutDashboard },
+    { id: 'categories', label: 'Catégories', icon: FolderKanban },
     { id: 'courses', label: 'Cours', icon: BookOpen },
-    { id: 'live', label: 'Cours en direct', icon: Video },
-    { id: 'media', label: 'Médiathèque', icon: FolderOpen },
+    { id: 'lessons', label: 'Leçons', icon: FileEdit },
     { id: 'exercises', label: 'Exercices', icon: CheckSquare },
-    { id: 'challenges', label: 'Défis quotidiens', icon: Calendar },
-    { id: 'polls', label: 'Sondages', icon: BarChart2 },
+    { id: 'pdfs', label: 'Bibliothèque PDF', icon: FileText },
+    { id: 'audio', label: 'Bibliothèque audio', icon: Headphones },
+    { id: 'videos', label: 'Bibliothèque vidéo', icon: Film },
     { id: 'announcements', label: 'Actualités', icon: Megaphone },
     { id: 'learners', label: 'Apprenants', icon: Users },
-    { id: 'reminders', label: 'Rappels & Sécurité', icon: Mail },
+    { id: 'live', label: 'Cours en direct', icon: Video },
+    { id: 'challenges', label: 'Défis quotidiens', icon: Calendar },
+    { id: 'polls', label: 'Sondages', icon: BarChart2 },
+    { id: 'reminders', label: 'Rappels et sécurité', icon: Mail },
   ];
 
   const publishedCoursesCount = courses.filter((c) => c.published).length;
-  const publishedAnnouncementsCount = announcements.filter((a) => a.published).length;
+  const publishedLessonsCount = lessons.filter((l) => l.published).length;
   const studioStats = [
+    { label: 'Catégories', value: categories.length, total: 10 },
     { label: 'Cours publiés', value: publishedCoursesCount, total: courses.length },
-    { label: 'Leçons', value: lessons.length },
+    { label: 'Leçons publiées', value: publishedLessonsCount, total: lessons.length },
     { label: 'Exercices', value: exercises.length },
     { label: 'Directs', value: liveSessions.length },
-    { label: 'Actualités', value: publishedAnnouncementsCount, total: announcements.length },
   ];
 
   return (
@@ -141,13 +184,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div>
             <p className="text-xs font-medium text-iris-600 dark:text-iris-400 mb-1">
-              Administration sécurisée · Firebase Auth, Firestore &amp; Worker
+              Studio pédagogique administrateur · Firebase Auth, Firestore &amp; Worker
             </p>
             <h1 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-50 tracking-tight">
               Studio de gestion
             </h1>
             <p className="text-sm text-stone-600 dark:text-stone-400 mt-1">
-              Publiez cours, médias, exercices, défis, sondages et annonces sans toucher au code.
+              Organisez les 10 catégories, créez vos cours, leçons (écrites ou vocales), exercices et supports sans toucher au code.
             </p>
           </div>
 
@@ -202,7 +245,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       )}
 
-      {/* Horizontal scrollable tab bar for mobile & desktop */}
+      {/* Horizontal scrollable top-level navigation */}
       <div className="overflow-x-auto no-scrollbar -mx-2 px-2 pb-1">
         <div className="inline-flex items-center gap-1 p-1.5 bg-surface-light dark:bg-surface-dark border border-stone-200 dark:border-emerald-950/70 rounded-2xl dl-card">
           {tabs.map((item) => {
@@ -211,7 +254,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => requestTabChange(item.id)}
                 className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === item.id
                     ? 'bg-forest-600 text-white shadow-xs'
@@ -226,7 +269,55 @@ export const AdminView: React.FC<AdminViewProps> = ({
         </div>
       </div>
 
-      {tab === 'courses' && (
+      {tab === 'dashboard' && (
+        <AdminDashboardTab
+          categories={categories}
+          courses={courses}
+          lessons={lessons}
+          exercises={exercises}
+          mediaAssets={mediaAssets}
+          liveSessions={liveSessions}
+          onNavigate={(target) => {
+            if (target === 'media') {
+              requestTabChange('videos');
+            } else {
+              requestTabChange(target);
+            }
+          }}
+          onOpenCategory={(categoryIdOrName) => {
+            setCategoryInitialKey(categoryIdOrName);
+            requestTabChange('categories');
+          }}
+        />
+      )}
+
+      {tab === 'categories' && (
+        <AdminCategoriesTab
+          adminUid={adminUid}
+          categories={categories}
+          courses={courses}
+          lessons={lessons}
+          hasDatabaseContent={hasDatabaseContent}
+          initialCategoryKey={categoryInitialKey}
+          onRefresh={onRefresh}
+          onCreateCourseInCategory={(categoryId) => {
+            setCourseRequest({ categoryId, editCourse: null, nonce: Date.now() });
+            setTab('courses');
+          }}
+          onEditCourse={(course) => {
+            setCourseRequest({ editCourse: course, categoryId: course.categoryId, nonce: Date.now() });
+            setTab('courses');
+          }}
+          onPreviewCourse={(course) => setPreviewCourse(course)}
+          onOpenLessonsForCourse={(courseId) => {
+            setCourseRequest({ lessonCourseFilter: courseId, nonce: Date.now() });
+            setTab('lessons');
+          }}
+          notify={notify}
+        />
+      )}
+
+      {(tab === 'courses' || tab === 'lessons') && (
         <AdminCoursesTab
           adminUid={adminUid}
           categories={categories}
@@ -236,10 +327,64 @@ export const AdminView: React.FC<AdminViewProps> = ({
           exercises={exercises}
           mediaAssets={mediaAssets}
           hasDatabaseContent={hasDatabaseContent}
+          viewMode={tab}
+          preselectedCategoryId={courseRequest?.categoryId}
+          editCourseRequest={courseRequest?.editCourse}
+          initialLessonCourseFilter={courseRequest?.lessonCourseFilter}
+          navigationNonce={courseRequest?.nonce}
+          onRefresh={onRefresh}
+          onOpenLessonsForCourse={(courseId) => {
+            setCourseRequest({ lessonCourseFilter: courseId, nonce: Date.now() });
+            setTab('lessons');
+          }}
+          onOpenExercisesForLesson={(lessonId) => {
+            setExerciseLessonRequest({ lessonId, nonce: Date.now() });
+            setStudioDirty(false);
+            setTab('exercises');
+          }}
+          onDirtyChange={setStudioDirty}
+          notify={notify}
+        />
+      )}
+
+      {tab === 'pdfs' && (
+        <AdminLibrarySection
+          mode="pdf"
+          adminUid={adminUid}
+          mediaAssets={mediaAssets}
+          courses={courses}
+          lessons={lessons}
           onRefresh={onRefresh}
           notify={notify}
         />
       )}
+
+      {tab === 'audio' && (
+        <AdminLibrarySection
+          mode="audio"
+          adminUid={adminUid}
+          mediaAssets={mediaAssets}
+          courses={courses}
+          lessons={lessons}
+          onRefresh={onRefresh}
+          notify={notify}
+        />
+      )}
+
+      {tab === 'videos' && (
+        <AdminMediaTab
+          adminUid={adminUid}
+          mediaAssets={mediaAssets}
+          courses={courses}
+          modules={modules}
+          lessons={lessons}
+          exercises={exercises}
+          initialKindFilter="video"
+          onRefresh={onRefresh}
+          notify={notify}
+        />
+      )}
+
       {tab === 'live' && (
         <AdminLiveClassesTab
           adminUid={adminUid}
@@ -250,18 +395,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           notify={notify}
         />
       )}
-      {tab === 'media' && (
-        <AdminMediaTab
-          adminUid={adminUid}
-          mediaAssets={mediaAssets}
-          courses={courses}
-          modules={modules}
-          lessons={lessons}
-          exercises={exercises}
-          onRefresh={onRefresh}
-          notify={notify}
-        />
-      )}
+
       {tab === 'exercises' && (
         <AdminExercisesTab
           adminUid={adminUid}
@@ -269,10 +403,13 @@ export const AdminView: React.FC<AdminViewProps> = ({
           exercises={exercises}
           mediaAssets={mediaAssets}
           hasDatabaseContent={hasDatabaseContent}
+          initialLessonId={exerciseLessonRequest?.lessonId}
+          navigationNonce={exerciseLessonRequest?.nonce}
           onRefresh={onRefresh}
           notify={notify}
         />
       )}
+
       {tab === 'challenges' && (
         <AdminChallengesTab
           adminUid={adminUid}
@@ -282,6 +419,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           notify={notify}
         />
       )}
+
       {tab === 'polls' && (
         <AdminPollsTab
           adminUid={adminUid}
@@ -291,6 +429,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           notify={notify}
         />
       )}
+
       {tab === 'announcements' && (
         <AdminAnnouncementsTab
           adminUid={adminUid}
@@ -299,8 +438,38 @@ export const AdminView: React.FC<AdminViewProps> = ({
           notify={notify}
         />
       )}
+
       {tab === 'learners' && <AdminLearnersTab />}
       {tab === 'reminders' && <AdminRemindersTab />}
+
+      <LessonPreviewModal
+        open={Boolean(previewCourse)}
+        onClose={() => setPreviewCourse(null)}
+        course={previewCourse}
+        courseCategoryName={
+          previewCourse?.categoryId
+            ? categories.find((c) => c.id === previewCourse.categoryId)?.name
+            : undefined
+        }
+        courseLessonsCount={
+          previewCourse ? lessons.filter((l) => l.courseId === previewCourse.id).length : 0
+        }
+      />
+
+      <ConfirmDialog
+        open={Boolean(pendingTab)}
+        title="Quitter sans enregistrer ?"
+        description="Vous avez des modifications non enregistrées dans votre formulaire. Voulez-vous changer de section sans les enregistrer ?"
+        confirmLabel="Quitter cette section"
+        cancelLabel="Rester ici"
+        onConfirm={() => {
+          const target = pendingTab;
+          setPendingTab(null);
+          setStudioDirty(false);
+          if (target) setTab(target);
+        }}
+        onCancel={() => setPendingTab(null)}
+      />
     </div>
   );
 };

@@ -695,6 +695,13 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           {prog?.bestScore}%
                         </span>
                       </>
+                    ) : prog?.status === 'completed' ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                        <span className="text-emerald-700 dark:text-emerald-400 font-medium">
+                          Terminée
+                        </span>
+                      </>
                     ) : prog ? (
                       <>
                         <Eye className="w-3.5 h-3.5 text-iris-600 dark:text-iris-400" />

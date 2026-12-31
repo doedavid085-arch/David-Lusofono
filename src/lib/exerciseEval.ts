@@ -1,4 +1,13 @@
-import { EXERCISE_TYPE_LABELS, type Exercise, type ExerciseType } from '../types';
+import type { Exercise } from '../types';
+import {
+  getLogicalExerciseType,
+  isMatchingAnswerCorrect,
+  isOrderingAnswerCorrect,
+  LOGICAL_EXERCISE_TYPE_LABELS,
+  parseMatchingAnswer,
+  parseMatchingPairs,
+  type LogicalExerciseType,
+} from './exerciseFormats';
 import { normalizeAnswer } from './videoUtils';
 
 export interface QuestionEvaluation {
@@ -21,12 +30,31 @@ export interface SeriesEvaluationSummary {
   pointsTotal: number;
   passed: boolean;
   items: QuestionEvaluation[];
-  weakTypes: { type: ExerciseType; label: string; misses: number }[];
+  weakTypes: { type: LogicalExerciseType; label: string; misses: number }[];
   reviewPoints: string[];
   revisionSuggestions: string[];
 }
 
+export function isExerciseAnswered(ex: Exercise, userRaw: string): boolean {
+  const trimmed = (userRaw || '').trim();
+  if (!trimmed) return false;
+  const logicalType = getLogicalExerciseType(ex);
+  if (logicalType === 'matching') {
+    const expectedCount = parseMatchingPairs(ex).length;
+    const answeredPairs = Object.keys(parseMatchingAnswer(trimmed)).length;
+    return expectedCount > 0 && answeredPairs >= expectedCount;
+  }
+  return true;
+}
+
 export function isExerciseAnswerCorrect(ex: Exercise, userRaw: string): boolean {
+  const logicalType = getLogicalExerciseType(ex);
+  if (logicalType === 'matching') {
+    return isMatchingAnswerCorrect(ex, userRaw);
+  }
+  if (logicalType === 'ordering') {
+    return isOrderingAnswerCorrect(ex, userRaw);
+  }
   const normalized = normalizeAnswer(userRaw);
   if (!normalized) return false;
   const pool = [ex.correctAnswer, ...(ex.acceptedAnswers || [])];
@@ -39,7 +67,7 @@ export function getUnansweredQuestionNumbers(
 ): number[] {
   const missing: number[] = [];
   exercises.forEach((ex, idx) => {
-    if (!(answers[ex.id] || '').trim()) {
+    if (!isExerciseAnswered(ex, answers[ex.id] || '')) {
       missing.push(idx + 1);
     }
   });
@@ -51,7 +79,7 @@ export function evaluateExerciseSeries(
   answers: Record<string, string>,
 ): SeriesEvaluationSummary {
   const items: QuestionEvaluation[] = [];
-  const missesByType = new Map<ExerciseType, number>();
+  const missesByType = new Map<LogicalExerciseType, number>();
 
   let answeredCount = 0;
   let correctCount = 0;
@@ -60,7 +88,8 @@ export function evaluateExerciseSeries(
 
   exercises.forEach((exercise, index) => {
     const raw = (answers[exercise.id] || '').trim();
-    if (raw) answeredCount += 1;
+    const logicalType = getLogicalExerciseType(exercise);
+    if (isExerciseAnswered(exercise, raw)) answeredCount += 1;
     const isCorrect = isExerciseAnswerCorrect(exercise, raw);
     const earned = isCorrect ? exercise.points : 0;
 
@@ -69,7 +98,7 @@ export function evaluateExerciseSeries(
     if (isCorrect) {
       correctCount += 1;
     } else {
-      missesByType.set(exercise.type, (missesByType.get(exercise.type) || 0) + 1);
+      missesByType.set(logicalType, (missesByType.get(logicalType) || 0) + 1);
     }
 
     items.push({
@@ -96,7 +125,7 @@ export function evaluateExerciseSeries(
   const weakTypes = Array.from(missesByType.entries())
     .map(([type, misses]) => ({
       type,
-      label: EXERCISE_TYPE_LABELS[type],
+      label: LOGICAL_EXERCISE_TYPE_LABELS[type],
       misses,
     }))
     .sort((a, b) => b.misses - a.misses);
@@ -104,11 +133,12 @@ export function evaluateExerciseSeries(
   const reviewPoints = items
     .filter((i) => !i.isCorrect)
     .slice(0, 5)
-    .map((i) =>
-      i.exercise.explanation
-        ? `Q${i.index} (${EXERCISE_TYPE_LABELS[i.exercise.type]}) : ${i.exercise.explanation}`
-        : `Q${i.index} (${EXERCISE_TYPE_LABELS[i.exercise.type]}) : revoir « ${i.exercise.correctAnswer} ».`,
-    );
+    .map((i) => {
+      const label = LOGICAL_EXERCISE_TYPE_LABELS[getLogicalExerciseType(i.exercise)];
+      return i.exercise.explanation
+        ? `Q${i.index} (${label}) : ${i.exercise.explanation}`
+        : `Q${i.index} (${label}) : revoir « ${i.exercise.correctAnswer.replace(/\|\|/g, ' · ').replace(/=>/g, ' → ')} ».`;
+    });
 
   const revisionSuggestions: string[] = [];
   if (incorrectCount === 0 && totalQuestions > 0) {

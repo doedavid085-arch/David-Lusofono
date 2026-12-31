@@ -20,6 +20,25 @@ import {
   evaluateInactivityReminder,
   getDateKeyInTimezone,
 } from './inactivityReminders';
+import {
+  CATEGORY_PEDAGOGICAL_TEMPLATES,
+  getCategoryPedagogicalTemplate,
+  MAX_LESSON_ATTACHMENTS,
+  parseLessonStructuredContent,
+  serializeLessonStructuredContent,
+} from './courseStudio';
+import {
+  deterministicShuffle,
+  encodeMatchingAnswer,
+  encodeMatchingExercisePayload,
+  encodeOrderingExercisePayload,
+  getLogicalExerciseHint,
+  getLogicalExerciseType,
+  isMatchingAnswerCorrect,
+  isOrderingAnswerCorrect,
+  parseMatchingPairs,
+  parseOrderingSegments,
+} from './exerciseFormats';
 
 function runTest(name: string, fn: () => void) {
   fn();
@@ -260,6 +279,89 @@ runTest('inactivityReminders enforces 1 full calendar day in Africa/Abidjan and 
   );
   assert.equal(noEmail.eligible, false);
   assert.equal(noEmail.reason, 'no_email');
+});
+
+// 6. courseStudio: teaching modes, objectives, category templates & Firestore attachment cap
+runTest('courseStudio preserves 3 teaching modes, objectives, and Firestore attachment limit', () => {
+  assert.equal(MAX_LESSON_ATTACHMENTS, 15);
+  assert.equal(CATEGORY_PEDAGOGICAL_TEMPLATES.length, 10);
+  assert.ok(getCategoryPedagogicalTemplate('Grammaire portugaise'));
+  assert.ok(getCategoryPedagogicalTemplate('Verbes et conjugaison'));
+  assert.ok(getCategoryPedagogicalTemplate('Prononciation'));
+
+  // Plain-text legacy lesson stays backward-compatible
+  const legacy = parseLessonStructuredContent('Une explication simple en français.');
+  assert.equal(legacy.isStructured, false);
+  assert.equal(legacy.teachingMode, 'mixed');
+  assert.equal(legacy.frExplanation, 'Une explication simple en français.');
+
+  // Structured voice-mode lesson round-trips cleanly
+  const serialized = serializeLessonStructuredContent({
+    teachingMode: 'voice',
+    objectives: 'Maîtriser la prononciation des voyelles nasales',
+    categoryNotes: 'Accent tonique sur l’avant-dernière syllabe',
+    ptText: 'pão, mão, coração',
+    frExplanation: 'Écoutez attentivement.',
+    conjugationTable: '',
+    pedagogicalNotes: '',
+    ptDifferences: '',
+  });
+  const parsed = parseLessonStructuredContent(serialized);
+  assert.equal(parsed.isStructured, true);
+  assert.equal(parsed.teachingMode, 'voice');
+  assert.equal(parsed.objectives, 'Maîtriser la prononciation des voyelles nasales');
+  assert.equal(parsed.categoryNotes, 'Accent tonique sur l’avant-dernière syllabe');
+  assert.equal(parsed.ptText, 'pão, mão, coração');
+});
+
+// 7. exerciseFormats: matching & ordering stay compatible with firestore.rules
+runTest('exerciseFormats encodes matching and ordering within firestore.rules constraints', () => {
+  const matchPayload = encodeMatchingExercisePayload(
+    [
+      { left: 'Bom dia', right: 'Bonjour' },
+      { left: 'Obrigado', right: 'Merci' },
+      { left: 'Adeus', right: 'Au revoir' },
+    ],
+    'Salutations essentielles',
+  );
+  // Firestore rule allows only base 6 types: matching uses 'qcm'
+  assert.equal(matchPayload.type, 'qcm');
+  assert.ok(matchPayload.options.length <= 6);
+  assert.ok(matchPayload.correctAnswer.length <= 400);
+  const matchEx: Exercise = {
+    ...sampleExercises[0],
+    ...matchPayload,
+  };
+  assert.equal(getLogicalExerciseType(matchEx), 'matching');
+  assert.equal(getLogicalExerciseHint(matchEx), 'Salutations essentielles');
+  assert.equal(parseMatchingPairs(matchEx).length, 3);
+
+  const rightAns = encodeMatchingAnswer(
+    { 'Bom dia': 'Bonjour', Obrigado: 'Merci', Adeus: 'Au revoir' },
+    ['Bom dia', 'Obrigado', 'Adeus'],
+  );
+  assert.equal(isMatchingAnswerCorrect(matchEx, rightAns), true);
+  assert.equal(isMatchingAnswerCorrect(matchEx, 'Bom dia=>Merci||Obrigado=>Bonjour'), false);
+
+  const partialAns = encodeMatchingAnswer({ 'Bom dia': 'Bonjour' }, ['Bom dia']);
+  assert.deepEqual(getUnansweredQuestionNumbers([matchEx], { [matchEx.id]: partialAns }), [1]);
+
+  const orderPayload = encodeOrderingExercisePayload(['Eu', 'gosto', 'de', 'Lisboa.'], 'Présent simple');
+  assert.equal(orderPayload.type, 'fill_blank');
+  assert.ok(orderPayload.options.length <= 6);
+  const orderEx: Exercise = {
+    ...sampleExercises[1],
+    ...orderPayload,
+  };
+  assert.equal(getLogicalExerciseType(orderEx), 'ordering');
+  assert.equal(getLogicalExerciseHint(orderEx), 'Présent simple');
+  assert.deepEqual(parseOrderingSegments(orderEx), ['Eu', 'gosto', 'de', 'Lisboa.']);
+  assert.equal(isOrderingAnswerCorrect(orderEx, 'Eu gosto de Lisboa.'), true);
+  assert.equal(isOrderingAnswerCorrect(orderEx, 'Lisboa. de gosto Eu'), false);
+
+  const scrambled = deterministicShuffle(['Eu', 'gosto', 'de', 'Lisboa.'], 'order-seed-1');
+  assert.equal(scrambled.length, 4);
+  assert.notDeepEqual(scrambled, ['Eu', 'gosto', 'de', 'Lisboa.']);
 });
 
 console.log('All app feature tests passed.');

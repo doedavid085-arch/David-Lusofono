@@ -69,6 +69,15 @@ export interface AttachmentItem {
   title: string;
   url: string;
   kind?: MediaKind;
+  sourceType?: 'uploaded' | 'external';
+  fileName?: string;
+  sizeBytes?: number;
+  mimeType?: string;
+  allowDownload?: boolean;
+  role?: 'teacher_voice' | 'resource';
+  voiceLanguage?: 'FR' | 'PT' | 'FR+PT';
+  durationSeconds?: number;
+  note?: string;
 }
 
 export interface VocabularyItem {

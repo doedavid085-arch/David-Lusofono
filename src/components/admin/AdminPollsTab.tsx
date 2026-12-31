@@ -3,6 +3,7 @@ import { Trash2, BarChart2 } from 'lucide-react';
 import type { Poll, PollVote } from '../../types';
 import { adminDeletePoll, adminSavePoll } from '../../lib/communityData';
 import { formatDateKey } from '../../lib/videoUtils';
+import { ConfirmDialog } from '../ConfirmDialog';
 
 interface AdminPollsTabProps {
   adminUid: string;
@@ -31,6 +32,8 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
     return formatDateKey(d);
   });
   const [published, setPublished] = useState(true);
+  const [deleteTarget, setDeleteTarget] = useState<Poll | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,10 +71,10 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
       <form
         onSubmit={handleSubmit}
-        className="lg:col-span-5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-3 h-fit"
+        className="lg:col-span-5 border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl p-6 space-y-3 h-fit"
       >
         <div className="flex items-center gap-2">
-          <BarChart2 className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
+          <BarChart2 className="w-4 h-4 text-forest-600 dark:text-emerald-400" />
           <h3 className="font-display text-xl font-semibold">Nouveau sondage</h3>
         </div>
         <input
@@ -80,14 +83,14 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
           placeholder="Question du sondage"
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          className="w-full px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
         />
         <input
           type="text"
           placeholder="Contexte (optionnel)"
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          className="w-full px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
         />
         <textarea
           rows={4}
@@ -95,31 +98,31 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
           placeholder={'Une proposition par ligne\nEx. Portugais de Lisbonne\nEx. Portugais de São Paulo'}
           value={optionsText}
           onChange={(e) => setOptionsText(e.target.value)}
-          className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+          className="w-full px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
         />
         <div className="grid grid-cols-2 gap-2">
           <div>
-            <label className="text-[11px] text-slate-500">Début</label>
+            <label className="text-[11px] text-stone-500">Début</label>
             <input
               type="date"
               required
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+              className="w-full px-2.5 py-1.5 text-xs bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
             />
           </div>
           <div>
-            <label className="text-[11px] text-slate-500">Fin</label>
+            <label className="text-[11px] text-stone-500">Fin</label>
             <input
               type="date"
               required
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+              className="w-full px-2.5 py-1.5 text-xs bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
             />
           </div>
         </div>
-        <div className="space-y-1.5 text-xs text-slate-600 dark:text-slate-300">
+        <div className="space-y-1.5 text-xs text-stone-600 dark:text-stone-300">
           <label className="flex items-center gap-2">
             <input
               type="checkbox"
@@ -147,7 +150,7 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
         </div>
         <button
           type="submit"
-          className="px-4 py-2 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer"
+          className="px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl transition-colors cursor-pointer"
         >
           Créer le sondage
         </button>
@@ -155,7 +158,7 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
 
       <div className="lg:col-span-7 space-y-4">
         {polls.length === 0 ? (
-          <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-8 text-center text-sm text-slate-500">
+          <div className="border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl p-8 text-center text-sm text-stone-500">
             Aucun sondage enregistré.
           </div>
         ) : (
@@ -165,23 +168,20 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
             return (
               <div
                 key={poll.id}
-                className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-5 space-y-3"
+                className="border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl p-5 space-y-3"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <h4 className="font-display text-lg font-semibold">{poll.question}</h4>
-                    <p className="text-xs text-slate-500 font-mono">
+                    <p className="text-xs text-stone-500 font-mono">
                       {poll.startDate} → {poll.endDate} · {total} vote{total > 1 ? 's' : ''}
                     </p>
                   </div>
                   <button
                     type="button"
-                    onClick={async () => {
-                      await adminDeletePoll(poll.id);
-                      await onRefresh();
-                      notify('ok', 'Sondage supprimé.');
-                    }}
-                    className="p-1.5 text-slate-500 hover:text-rose-600 cursor-pointer"
+                    title="Supprimer le sondage"
+                    onClick={() => setDeleteTarget(poll)}
+                    className="p-1.5 text-stone-500 hover:text-rose-600 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -194,13 +194,13 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
                       <div key={opt.id} className="space-y-1">
                         <div className="flex items-center justify-between text-xs">
                           <span>{opt.label}</span>
-                          <span className="font-mono tabular-nums text-slate-500">
+                          <span className="font-mono tabular-nums text-stone-500">
                             {count} ({pct}%)
                           </span>
                         </div>
-                        <div className="h-1.5 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div className="h-1.5 w-full bg-stone-100 dark:bg-elevated-dark rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-[#1B4D89] dark:bg-[#60A5FA]"
+                            className="h-full bg-forest-600 dark:bg-emerald-400"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -213,6 +213,32 @@ export const AdminPollsTab: React.FC<AdminPollsTabProps> = ({
           })
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Supprimer ce sondage ?"
+        description={
+          deleteTarget
+            ? `Le sondage « ${deleteTarget.question} » sera définitivement supprimé de Firestore.`
+            : ''
+        }
+        busy={deleting}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          setDeleting(true);
+          try {
+            await adminDeletePoll(deleteTarget.id);
+            await onRefresh();
+            setDeleteTarget(null);
+            notify('ok', 'Sondage supprimé.');
+          } catch {
+            notify('err', 'Impossible de supprimer ce sondage.');
+          } finally {
+            setDeleting(false);
+          }
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

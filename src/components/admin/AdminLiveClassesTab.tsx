@@ -45,6 +45,7 @@ import {
   type WorkerSessionStatus,
 } from '../../lib/liveClassesData';
 import { LivePushCard } from '../LivePushCard';
+import { ConfirmDialog } from '../ConfirmDialog';
 
 interface AdminLiveClassesTabProps {
   adminUid: string;
@@ -71,6 +72,7 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
   const [usageError, setUsageError] = useState('');
   const [workerStatuses, setWorkerStatuses] = useState<Record<string, WorkerSessionStatus>>({});
   const [pendingCleanupsCount, setPendingCleanupsCount] = useState(0);
+  const [deleteTarget, setDeleteTarget] = useState<LiveSession | null>(null);
   const localTimeZone = getLocalTimeZoneLabel();
 
   // Schedule form state
@@ -300,14 +302,14 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
   return (
     <div className="space-y-6">
       {/* Admin Budget & Consumption Dashboard */}
-      <section className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-5">
+      <section className="border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA]">
+            <div className="flex items-center gap-2 text-xs font-medium text-iris-600 dark:text-iris-400">
               <ShieldCheck className="w-4 h-4" />
               Suivi budgétaire strict · Réservé à l’administrateur
             </div>
-            <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-slate-50">
+            <h2 className="font-display text-2xl font-semibold text-stone-900 dark:text-stone-50">
               Consommation mensuelle Daily.co
             </h2>
           </div>
@@ -315,7 +317,7 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
             type="button"
             disabled={usageLoading || !apiConfigured}
             onClick={() => void loadUsage()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-stone-700 dark:text-stone-200 border border-stone-300 dark:border-emerald-900/60 hover:bg-stone-100 dark:hover:bg-elevated-dark rounded-lg cursor-pointer disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${usageLoading ? 'animate-spin' : ''}`} />
             Actualiser
@@ -324,26 +326,26 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
 
         {/* Immutable Safety Rules Summary */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-[#FAFBFD] dark:bg-[#0F151E]">
-            <p className="text-[11px] text-slate-500">Plafond mensuel verrouillé</p>
-            <p className="font-mono text-lg font-semibold text-slate-900 dark:text-slate-50 mt-0.5 tabular-nums">
+          <div className="p-3.5 rounded-lg border border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-canvas-dark">
+            <p className="text-[11px] text-stone-500">Plafond mensuel verrouillé</p>
+            <p className="font-mono text-lg font-semibold text-stone-900 dark:text-stone-50 mt-0.5 tabular-nums">
               {LIVE_MONTHLY_CAP_MINUTES.toLocaleString('fr-FR')} min
             </p>
           </div>
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-[#FAFBFD] dark:bg-[#0F151E]">
-            <p className="text-[11px] text-slate-500">Participants max / séance</p>
-            <p className="font-mono text-lg font-semibold text-slate-900 dark:text-slate-50 mt-0.5 tabular-nums">
+          <div className="p-3.5 rounded-lg border border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-canvas-dark">
+            <p className="text-[11px] text-stone-500">Participants max / séance</p>
+            <p className="font-mono text-lg font-semibold text-stone-900 dark:text-stone-50 mt-0.5 tabular-nums">
               {LIVE_MAX_PARTICIPANTS}
             </p>
           </div>
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-[#FAFBFD] dark:bg-[#0F151E]">
-            <p className="text-[11px] text-slate-500">Durée max / séance</p>
-            <p className="font-mono text-lg font-semibold text-slate-900 dark:text-slate-50 mt-0.5 tabular-nums">
+          <div className="p-3.5 rounded-lg border border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-canvas-dark">
+            <p className="text-[11px] text-stone-500">Durée max / séance</p>
+            <p className="font-mono text-lg font-semibold text-stone-900 dark:text-stone-50 mt-0.5 tabular-nums">
               {LIVE_MAX_DURATION_MINUTES} min
             </p>
           </div>
-          <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-[#FAFBFD] dark:bg-[#0F151E]">
-            <p className="text-[11px] text-slate-500">Enregistrement cloud</p>
+          <div className="p-3.5 rounded-lg border border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-canvas-dark">
+            <p className="text-[11px] text-stone-500">Enregistrement cloud</p>
             <p className="text-sm font-semibold text-emerald-700 dark:text-emerald-400 mt-1">
               Désactivé (0 €)
             </p>
@@ -371,7 +373,7 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
           <div className="space-y-4">
             <div className="space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span className="font-medium text-slate-700 dark:text-slate-300">
+                <span className="font-medium text-stone-700 dark:text-stone-300">
                   Mois {usage.monthKey} :{' '}
                   <strong className="font-mono">{usage.usedMinutes.toLocaleString('fr-FR')}</strong> min consommées
                   {usage.ongoingReservedMinutes > 0 && (
@@ -381,17 +383,17 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
                     </span>
                   )}
                 </span>
-                <span className="font-mono font-semibold text-slate-900 dark:text-slate-100 tabular-nums">
+                <span className="font-mono font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                   {usage.remainingMinutes.toLocaleString('fr-FR')} min restantes ({usage.usagePercent}%)
                 </span>
               </div>
-              <div className="h-3 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div className="h-3 w-full bg-stone-100 dark:bg-elevated-dark rounded-full overflow-hidden">
                 <div
                   className={`h-full transition-all duration-300 ${barColor}`}
                   style={{ width: `${Math.min(100, percent)}%` }}
                 />
               </div>
-              <div className="flex justify-between text-[11px] font-mono text-slate-500">
+              <div className="flex justify-between text-[11px] font-mono text-stone-500">
                 <span>0</span>
                 <span>Alerte 70%</span>
                 <span>Critique 85%</span>
@@ -429,16 +431,16 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-              <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-slate-500">Réunions ce mois</span>
+              <div className="p-3 rounded-lg border border-stone-200 dark:border-emerald-950/70 flex items-center justify-between">
+                <span className="text-stone-500">Réunions ce mois</span>
                 <span className="font-mono font-semibold">{usage.meetingsCount}</span>
               </div>
-              <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-slate-500">Salles actives</span>
+              <div className="p-3 rounded-lg border border-stone-200 dark:border-emerald-950/70 flex items-center justify-between">
+                <span className="text-stone-500">Salles actives</span>
                 <span className="font-mono font-semibold">{usage.ongoingMeetingsCount}</span>
               </div>
-              <div className="p-3 rounded-lg border border-slate-200 dark:border-slate-800 flex items-center justify-between">
-                <span className="text-slate-500">Appareils abonnés push</span>
+              <div className="p-3 rounded-lg border border-stone-200 dark:border-emerald-950/70 flex items-center justify-between">
+                <span className="text-stone-500">Appareils abonnés push</span>
                 <span className="font-mono font-semibold">
                   {usage.pushConfigured ? usage.pushSubscribersCount : 'VAPID requis'}
                 </span>
@@ -446,15 +448,15 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
             </div>
 
             {usage.recentMeetings.length > 0 && (
-              <div className="pt-3 border-t border-slate-200 dark:border-slate-800 space-y-2">
-                <p className="text-xs font-semibold text-slate-500">Dernières salles Daily.co ce mois</p>
-                <div className="divide-y divide-slate-200 dark:divide-slate-800 text-xs">
+              <div className="pt-3 border-t border-stone-200 dark:border-emerald-950/70 space-y-2">
+                <p className="text-xs font-semibold text-stone-500">Dernières salles Daily.co ce mois</p>
+                <div className="divide-y divide-stone-200 dark:divide-emerald-950/70 text-xs">
                   {usage.recentMeetings.slice(0, 6).map((m, idx) => (
                     <div key={`${m.room}-${idx}`} className="py-2 flex items-center justify-between gap-2">
-                      <span className="font-mono truncate text-slate-700 dark:text-slate-300">
+                      <span className="font-mono truncate text-stone-700 dark:text-stone-300">
                         {m.room} {m.ongoing ? '(en cours)' : ''}
                       </span>
-                      <span className="font-mono text-slate-600 dark:text-slate-400 shrink-0 tabular-nums">
+                      <span className="font-mono text-stone-600 dark:text-stone-400 shrink-0 tabular-nums">
                         {m.participantMinutes} min · {m.maxParticipants} max
                       </span>
                     </div>
@@ -464,7 +466,7 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
             )}
           </div>
         ) : (
-          <div className="py-4 text-xs text-slate-500 flex items-center gap-2">
+          <div className="py-4 text-xs text-stone-500 flex items-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin" />
             Vérification du quota Daily.co…
           </div>
@@ -477,15 +479,15 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <form
           onSubmit={handleCreate}
-          className="lg:col-span-5 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-3.5 h-fit"
+          className="lg:col-span-5 border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl p-6 space-y-3.5 h-fit"
         >
           <div className="flex items-center gap-2">
-            <Calendar className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
+            <Calendar className="w-4 h-4 text-forest-600 dark:text-emerald-400" />
             <h3 className="font-display text-xl font-semibold">Programmer un cours en direct</h3>
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
               Titre du cours
             </label>
             <input
@@ -495,12 +497,12 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
               placeholder="Ex. Conversation au café à Lisbonne"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+              className="w-full px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
             />
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
               Thème
             </label>
             <input
@@ -510,12 +512,12 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
               placeholder="Ex. Expressions du quotidien & prononciation"
               value={theme}
               onChange={(e) => setTheme(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+              className="w-full px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
             />
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
               Description (optionnel)
             </label>
             <textarea
@@ -524,17 +526,17 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
               placeholder="Objectifs de la séance, préparation éventuelle…"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+              className="w-full px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
             />
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-400">Niveau</label>
+              <label className="text-xs font-medium text-stone-600 dark:text-stone-400">Niveau</label>
               <select
                 value={level}
                 onChange={(e) => setLevel(e.target.value as CEFRLevelOrAll)}
-                className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+                className="w-full px-2.5 py-2 text-xs bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
               >
                 <option value="ALL">Tous niveaux</option>
                 {CEFR_LEVELS.map((lvl) => (
@@ -545,11 +547,11 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
               </select>
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-400">Variante</label>
+              <label className="text-xs font-medium text-stone-600 dark:text-stone-400">Variante</label>
               <select
                 value={variant}
                 onChange={(e) => setVariant(e.target.value as ContentVariant)}
-                className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+                className="w-full px-2.5 py-2 text-xs bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
               >
                 <option value="BOTH">PT-PT &amp; PT-BR</option>
                 <option value="PT-PT">Portugais européen</option>
@@ -559,7 +561,7 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
           </div>
 
           <div className="space-y-1">
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+            <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
               Date et heure prévues
             </label>
             <input
@@ -567,16 +569,16 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
               required
               value={scheduledLocal}
               onChange={(e) => setScheduledLocal(e.target.value)}
-              className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+              className="w-full px-3 py-2 text-sm bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
             />
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Fuseau horaire utilisé : <strong className="font-mono text-slate-700 dark:text-slate-300">{localTimeZone}</strong>. Les apprenants voient l’heure convertie dans leur propre fuseau.
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">
+              Fuseau horaire utilisé : <strong className="font-mono text-stone-700 dark:text-stone-300">{localTimeZone}</strong>. Les apprenants voient l’heure convertie dans leur propre fuseau.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5">
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
                 Durée max (5–{LIVE_MAX_DURATION_MINUTES} min)
               </label>
               <input
@@ -587,11 +589,11 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
                 onChange={(e) =>
                   setDurationMinutes(Math.max(5, Math.min(LIVE_MAX_DURATION_MINUTES, Number(e.target.value) || 30)))
                 }
-                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+                className="w-full px-3 py-2 text-sm font-mono bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-medium text-slate-600 dark:text-slate-400">
+              <label className="text-xs font-medium text-stone-600 dark:text-stone-400">
                 Participants max (1–{LIVE_MAX_PARTICIPANTS})
               </label>
               <input
@@ -602,19 +604,19 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
                 onChange={(e) =>
                   setMaxParticipants(Math.max(1, Math.min(LIVE_MAX_PARTICIPANTS, Number(e.target.value) || 10)))
                 }
-                className="w-full px-3 py-2 text-sm font-mono bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
+                className="w-full px-3 py-2 text-sm font-mono bg-canvas-light dark:bg-canvas-dark border border-stone-300 dark:border-emerald-900/60 rounded-lg"
               />
             </div>
           </div>
 
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-[#0F151E] border border-slate-200 dark:border-slate-800 rounded-lg p-2.5 leading-relaxed">
+          <p className="text-[11px] text-stone-500 dark:text-stone-400 bg-canvas-light dark:bg-canvas-dark border border-stone-200 dark:border-emerald-950/70 rounded-lg p-2.5 leading-relaxed">
             Impact maximal réservé : <strong className="font-mono">{worstCaseEstimate} min-participants</strong> (si la salle est pleine toute la séance). Rappels push automatiques : <strong>-30 min</strong> (ou minutes restantes si &lt; 25 min), <strong>heure prévue</strong> et <strong>démarrage réel</strong>. Chat intégré Daily.co Prebuilt (sans suppression individuelle de message).
           </p>
 
           <button
             type="submit"
             disabled={creating}
-            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer disabled:opacity-60"
+            className="w-full inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl transition-colors cursor-pointer disabled:opacity-60"
           >
             {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Calendar className="w-4 h-4" />}
             Programmer la séance
@@ -622,10 +624,10 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
         </form>
 
         {/* Session List */}
-        <div className="lg:col-span-7 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl overflow-hidden h-fit">
-          <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <div className="lg:col-span-7 border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl overflow-hidden h-fit">
+          <div className="px-5 py-4 border-b border-stone-200 dark:border-emerald-950/70 flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Video className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
+              <Video className="w-4 h-4 text-forest-600 dark:text-emerald-400" />
               <h3 className="font-display text-lg font-semibold">
                 Séances programmées et historique ({sessions.length})
               </h3>
@@ -633,11 +635,11 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
           </div>
 
           {sessions.length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">
+            <p className="p-8 text-center text-sm text-stone-500">
               Aucun cours en direct enregistré. Programmez votre première séance à gauche.
             </p>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="divide-y divide-stone-200 dark:divide-emerald-950/70">
               {sessions.map((s) => {
                 const isLive = isSessionActiveNow(s);
                 const busy = busySessionId === s.id;
@@ -652,21 +654,21 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
                               : s.status === 'cancelled'
                                 ? 'text-rose-700 dark:text-rose-400'
                                 : s.status === 'ended'
-                                  ? 'text-slate-500'
-                                  : 'text-[#1B4D89] dark:text-[#60A5FA]'
+                                  ? 'text-stone-500'
+                                  : 'text-forest-600 dark:text-emerald-400'
                           }`}
                         >
                           {LIVE_SESSION_STATUS_LABELS[s.status]} · {formatLiveDateTime(s.scheduledAt)} ·{' '}
                           {s.level} · {s.variant === 'BOTH' ? 'PT-PT / PT-BR' : s.variant}
                         </p>
-                        <h4 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                        <h4 className="text-base font-semibold text-stone-900 dark:text-stone-100">
                           {s.title}
                         </h4>
-                        <p className="text-xs text-slate-600 dark:text-slate-400">
+                        <p className="text-xs text-stone-600 dark:text-stone-400">
                           {s.theme}
                           {s.description ? ` — ${s.description}` : ''}
                         </p>
-                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-stone-500">
                           <span className="inline-flex items-center gap-1">
                             <Clock className="w-3 h-3" />
                             {s.durationMinutes} min max
@@ -765,7 +767,7 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
                             type="button"
                             disabled={busy}
                             onClick={() => onJoinExistingLive(s)}
-                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg cursor-pointer"
                           >
                             <Video className="w-3.5 h-3.5" />
                             Rejoindre la salle
@@ -786,8 +788,8 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => void handleDelete(s)}
-                          className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs text-slate-500 hover:text-rose-600 cursor-pointer"
+                          onClick={() => setDeleteTarget(s)}
+                          className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs text-stone-500 hover:text-rose-600 cursor-pointer"
                           title="Supprimer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -802,6 +804,24 @@ export const AdminLiveClassesTab: React.FC<AdminLiveClassesTabProps> = ({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Supprimer cette séance en direct ?"
+        description={
+          deleteTarget
+            ? `La séance « ${deleteTarget.title} » sera définitivement supprimée de Firestore et du Worker (si configuré).`
+            : ''
+        }
+        busy={Boolean(deleteTarget && busySessionId === deleteTarget.id)}
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          const target = deleteTarget;
+          await handleDelete(target);
+          setDeleteTarget(null);
+        }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 };

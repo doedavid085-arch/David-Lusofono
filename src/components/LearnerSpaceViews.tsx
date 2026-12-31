@@ -5,6 +5,7 @@ import {
   BookOpen,
   CheckCircle2,
   Eye,
+  Flame,
   Mail,
   Moon,
   Save,
@@ -15,6 +16,7 @@ import {
   CEFR_LABELS,
   CEFR_LEVELS,
   type CEFRLevel,
+  type ChallengeAttempt,
   type Course,
   type ExerciseResult,
   type Lesson,
@@ -40,6 +42,7 @@ interface ProgressViewProps {
   lessons: Lesson[];
   progress: LessonProgress[];
   results: ExerciseResult[];
+  challengeAttempts?: ChallengeAttempt[];
   onOpenLesson: (lesson: Lesson) => void;
   onOpenAuth: (mode?: 'login' | 'register') => void;
 }
@@ -91,6 +94,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
   lessons,
   progress,
   results,
+  challengeAttempts = [],
   onOpenLesson,
   onOpenAuth,
 }) => {
@@ -157,7 +161,7 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
       </section>
 
       {/* Metrics */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="dl-card p-5 rounded-2xl border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark space-y-1.5">
           <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
             <span>Leçons consultées</span>
@@ -184,6 +188,15 @@ export const ProgressView: React.FC<ProgressViewProps> = ({
           </div>
           <p className="font-mono text-2xl font-semibold tabular-nums text-stone-900 dark:text-stone-50">
             {completedIds.size}
+          </p>
+        </div>
+        <div className="dl-card p-5 rounded-2xl border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark space-y-1.5">
+          <div className="flex items-center justify-between text-xs text-stone-500 dark:text-stone-400">
+            <span>Défis terminés</span>
+            <Flame className="w-4 h-4 text-terracotta-500" />
+          </div>
+          <p className="font-mono text-2xl font-semibold tabular-nums text-stone-900 dark:text-stone-50">
+            {challengeAttempts.length}
           </p>
         </div>
       </div>

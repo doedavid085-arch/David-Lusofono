@@ -816,6 +816,38 @@ export async function adminDeleteLesson(lessonId: string): Promise<void> {
   }
 }
 
+export async function adminSwapCourseOrder(
+  courseA: Pick<Course, 'id' | 'order'>,
+  courseB: Pick<Course, 'id' | 'order'>,
+): Promise<void> {
+  try {
+    const orderA = courseA.order === courseB.order ? courseA.order + 1 : courseA.order;
+    const orderB = courseB.order;
+    await Promise.all([
+      updateDoc(doc(db, 'courses', courseA.id), { order: orderB, updatedAt: serverTimestamp() }),
+      updateDoc(doc(db, 'courses', courseB.id), { order: orderA, updatedAt: serverTimestamp() }),
+    ]);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'courses');
+  }
+}
+
+export async function adminSwapLessonOrder(
+  lessonA: Pick<Lesson, 'id' | 'order'>,
+  lessonB: Pick<Lesson, 'id' | 'order'>,
+): Promise<void> {
+  try {
+    const orderA = lessonA.order === lessonB.order ? lessonA.order + 1 : lessonA.order;
+    const orderB = lessonB.order;
+    await Promise.all([
+      updateDoc(doc(db, 'lessons', lessonA.id), { order: orderB, updatedAt: serverTimestamp() }),
+      updateDoc(doc(db, 'lessons', lessonB.id), { order: orderA, updatedAt: serverTimestamp() }),
+    ]);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, 'lessons');
+  }
+}
+
 export async function adminSaveExercise(
   adminUid: string,
   input: Omit<Exercise, 'id' | 'createdBy' | 'createdAt' | 'updatedAt' | 'source'> & { id?: string },

@@ -146,30 +146,42 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   );
 };
 
+import { getPdfEmbedInfo } from '../lib/courseStudio';
+
 interface PdfPreviewProps {
   url: string;
   title?: string;
   compact?: boolean;
+  allowDownload?: boolean;
+  sourceLabel?: string;
 }
 
 /**
- * Displays an inline HTTPS PDF document preview with open/download fallback
- * for mobile browsers that block embedded PDF frames.
+ * Displays an inline HTTPS PDF document preview (Google Drive `/preview` iframe or
+ * direct HTTPS `<object>` PDF viewer) with open/download fallbacks for mobile browsers.
  */
 export const PdfPreview: React.FC<PdfPreviewProps> = ({
   url,
   title = 'Document PDF',
   compact = false,
+  allowDownload = true,
+  sourceLabel,
 }) => {
   const safeUrl = url.trim();
   if (!safeUrl || !isValidHttpsUrl(safeUrl)) return null;
 
+  const pdfInfo = getPdfEmbedInfo(safeUrl);
+  if (pdfInfo.kind === 'invalid' || !pdfInfo.previewUrl) return null;
+
   return (
     <div className="rounded-xl border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark overflow-hidden">
       <div className="px-4 py-2.5 border-b border-stone-200 dark:border-emerald-950/70 flex flex-wrap items-center justify-between gap-2 bg-canvas-light dark:bg-canvas-dark">
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 truncate">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 min-w-0">
           <FileText className="w-3.5 h-3.5 text-iris-600 dark:text-iris-400 shrink-0" />
           <span className="truncate">{title}</span>
+          <span className="text-[10px] font-mono text-stone-500 dark:text-stone-400 shrink-0 hidden sm:inline">
+            · {sourceLabel || pdfInfo.label}
+          </span>
         </span>
         <div className="flex items-center gap-3 shrink-0">
           <a
@@ -181,35 +193,59 @@ export const PdfPreview: React.FC<PdfPreviewProps> = ({
             Ouvrir
             <ExternalLink className="w-3 h-3" />
           </a>
-          <a
-            href={safeUrl}
-            download
-            className="inline-flex items-center gap-1 text-xs font-medium text-terracotta-600 dark:text-terracotta-400 hover:underline"
-          >
-            <Download className="w-3 h-3" />
-            Télécharger
-          </a>
+          {allowDownload && pdfInfo.downloadUrl && (
+            <a
+              href={pdfInfo.downloadUrl}
+              download
+              className="inline-flex items-center gap-1 text-xs font-medium text-terracotta-600 dark:text-terracotta-400 hover:underline"
+            >
+              <Download className="w-3 h-3" />
+              Télécharger
+            </a>
+          )}
         </div>
       </div>
-      <object
-        data={safeUrl}
-        type="application/pdf"
-        aria-label={title}
-        className={`w-full ${compact ? 'h-64' : 'h-[420px]'} bg-stone-100 dark:bg-stone-900`}
-      >
-        <div className="p-6 text-center space-y-2 text-xs text-stone-600 dark:text-stone-400">
-          <p>Votre navigateur n’affiche pas ce PDF directement dans la page.</p>
-          <a
-            href={safeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg"
-          >
-            Ouvrir le PDF
-            <ExternalLink className="w-3.5 h-3.5" />
-          </a>
-        </div>
-      </object>
+
+      {pdfInfo.kind === 'gdrive' ? (
+        <iframe
+          src={pdfInfo.previewUrl}
+          title={title}
+          loading="lazy"
+          allow="autoplay"
+          className={`w-full ${compact ? 'h-72' : 'h-[480px]'} border-0 bg-stone-100 dark:bg-stone-900`}
+        />
+      ) : (
+        <object
+          data={pdfInfo.previewUrl}
+          type="application/pdf"
+          aria-label={title}
+          className={`w-full ${compact ? 'h-64' : 'h-[460px]'} bg-stone-100 dark:bg-stone-900`}
+        >
+          <div className="p-6 text-center space-y-2 text-xs text-stone-600 dark:text-stone-400">
+            <p>Votre navigateur n’affiche pas ce PDF directement dans la page.</p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <a
+                href={safeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg"
+              >
+                Ouvrir le PDF
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+              <a
+                href={`https://docs.google.com/gview?url=${encodeURIComponent(safeUrl)}&embedded=true`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-stone-300 dark:border-emerald-900/70 rounded-lg text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-elevated-dark"
+              >
+                Lecteur alternatif
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
+        </object>
+      )}
     </div>
   );
 };

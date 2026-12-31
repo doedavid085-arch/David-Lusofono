@@ -56,7 +56,7 @@ export const AdminRemindersTab: React.FC = () => {
       </section>
 
       {/* Inactivity Email Reminder Architecture */}
-      <section className="border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl p-6 space-y-4">
+      <section className="border border-stone-200 dark:border-emerald-950/70 dl-card bg-surface-light dark:bg-surface-dark rounded-2xl p-6 space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="flex items-center gap-2">
@@ -96,13 +96,13 @@ export const AdminRemindersTab: React.FC = () => {
             Aucun apprenant enregistré dans Firestore pour le moment.
           </p>
         ) : (
-          <div className="overflow-x-auto border border-stone-200 dark:border-emerald-950/70 rounded-lg">
-            <table className="w-full text-left text-xs sm:text-sm">
-              <thead className="bg-canvas-light dark:bg-canvas-dark border-b border-stone-200 dark:border-emerald-950/70 text-xs text-stone-500">
+          <div className="overflow-x-auto border border-stone-200 dark:border-emerald-950/70 rounded-xl">
+            <table className="w-full min-w-[540px] text-left text-xs sm:text-sm">
+              <thead className="bg-canvas-light dark:bg-canvas-dark border-b border-stone-200 dark:border-emerald-950/70 text-[11px] uppercase tracking-wide text-stone-500 dark:text-stone-400">
                 <tr>
-                  <th className="py-2.5 px-4 font-medium">Apprenant</th>
-                  <th className="py-2.5 px-4 font-medium">Dernière activité réelle</th>
-                  <th className="py-2.5 px-4 font-medium">Statut théorique (Africa/Abidjan)</th>
+                  <th className="py-2.5 px-4 font-semibold">Apprenant</th>
+                  <th className="py-2.5 px-4 font-semibold">Dernière activité réelle</th>
+                  <th className="py-2.5 px-4 font-semibold">Statut théorique (Africa/Abidjan)</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-200 dark:divide-emerald-950/70">
