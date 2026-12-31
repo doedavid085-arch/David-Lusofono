@@ -305,6 +305,33 @@ export async function adminDeleteCategory(categoryId: string): Promise<void> {
   }
 }
 
+export async function adminEnsureStandardCategories(
+  existing: Category[],
+  standardSeeds: { name: string; description: string; order: number }[],
+): Promise<number> {
+  const existingNames = new Set(existing.map((c) => c.name.trim().toLowerCase()));
+  const missing = standardSeeds.filter((s) => !existingNames.has(s.name.trim().toLowerCase()));
+  if (missing.length === 0) return 0;
+
+  try {
+    const batch = writeBatch(db);
+    for (const item of missing) {
+      const ref = doc(collection(db, 'categories'));
+      batch.set(ref, {
+        name: item.name.trim().slice(0, 80),
+        description: item.description.trim().slice(0, 300),
+        order: item.order,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return missing.length;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'categories');
+  }
+}
+
 // ---- Curriculum ----
 
 export interface CurriculumBundle {

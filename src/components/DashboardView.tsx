@@ -15,6 +15,8 @@ import {
   Film,
   Play,
   X,
+  Video,
+  Calendar,
 } from 'lucide-react';
 import {
   ResponsiveContainer,
@@ -28,6 +30,7 @@ import {
 import {
   ANNOUNCEMENT_TYPE_LABELS,
   CEFR_LABELS,
+  CEFR_LEVELS,
   CHALLENGE_CATEGORY_LABELS,
   type Announcement,
   type CEFRLevel,
@@ -36,11 +39,13 @@ import {
   type ExerciseResult,
   type Lesson,
   type LessonProgress,
+  type LiveSession,
   type MediaAsset,
   type ThemeMode,
   type UserProfile,
 } from '../types';
 import { formatDateKey, formatShortDate, isValidHttpsUrl, toMillis } from '../lib/videoUtils';
+import { formatLiveDateTime, isSessionActiveNow } from '../lib/liveClassesData';
 import { VideoPlayer } from './VideoPlayer';
 
 interface DashboardViewProps {
@@ -53,13 +58,14 @@ interface DashboardViewProps {
   activeChallenge?: DailyChallenge | null;
   challengeAttempts?: ChallengeAttempt[];
   mediaAssets?: MediaAsset[];
+  liveSessions?: LiveSession[];
   activePollsCount?: number;
   theme: ThemeMode;
   onOpenLesson: (lesson: Lesson) => void;
   onOpenCourses: (level?: CEFRLevel) => void;
   onOpenAuth: (mode?: 'login' | 'register') => void;
   onUpdateDailyGoal: (goal: number) => Promise<void>;
-  onNavigate?: (view: 'courses' | 'challenges' | 'polls' | 'support') => void;
+  onNavigate?: (view: 'courses' | 'challenges' | 'polls' | 'support' | 'live' | 'news' | 'progress' | 'results') => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -72,6 +78,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   activeChallenge = null,
   challengeAttempts = [],
   mediaAssets = [],
+  liveSessions = [],
   activePollsCount = 0,
   theme,
   onOpenLesson,
@@ -221,15 +228,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Personalized Welcome Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
         <div>
-          <p className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] mb-1">
+          <p className="text-xs font-medium text-forest-600 dark:text-emerald-400 mb-1">
             Espace apprenant · {profile?.preferredVariant === 'PT-BR' ? 'Portugais brésilien' : 'Portugais européen'}
           </p>
-          <h1 className="font-display text-3xl font-semibold text-slate-900 dark:text-slate-50">
+          <h1 className="font-display text-3xl font-semibold text-stone-900 dark:text-stone-50">
             Bonjour, {profile?.displayName || 'Apprenant'}
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          <p className="text-sm text-stone-600 dark:text-stone-400 mt-1">
             {lastLesson
-              ? `Dernière leçon : ${lastLesson.title} (${lastLesson.level})`
+              ? `Dernier cours consulté : ${lastLesson.title} (${lastLesson.level})`
               : 'Sélectionnez votre première leçon pour commencer.'}
           </p>
         </div>
@@ -238,13 +245,121 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <button
             type="button"
             onClick={() => onOpenLesson(lastLesson)}
-            className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] dark:bg-[#2563A6] dark:hover:bg-[#1B4D89] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-medium text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
           >
-            Continuer mon apprentissage
+            Reprendre le dernier cours
             <ArrowRight className="w-4 h-4" />
           </button>
         )}
       </div>
+
+      {/* CEFR Journey Strip */}
+      <section className="border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl p-4 sm:p-5">
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <p className="text-xs font-semibold text-stone-700 dark:text-stone-200">
+            Votre parcours CECRL (A1 à C2)
+          </p>
+          <button
+            type="button"
+            onClick={() => onNavigate?.('progress')}
+            className="text-xs font-medium text-forest-600 dark:text-emerald-400 hover:underline whitespace-nowrap cursor-pointer"
+          >
+            Voir ma progression →
+          </button>
+        </div>
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+          {CEFR_LEVELS.map((lvl) => {
+            const isCurrent = lvl === currentLevel;
+            const lvlLessons = visibleLessons.filter((l) => l.level === lvl);
+            const lvlPassed = lvlLessons.filter((l) =>
+              results.some((r) => r.lessonId === l.id && r.scorePercent >= 60),
+            ).length;
+            return (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => onOpenCourses(lvl)}
+                className={`p-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                  isCurrent
+                    ? 'border-forest-600 bg-forest-50 dark:bg-elevated-dark dark:border-emerald-500'
+                    : 'border-stone-200 dark:border-emerald-950/70 hover:bg-canvas-light dark:hover:bg-elevated-dark/60'
+                }`}
+              >
+                <p className={`font-mono text-sm font-semibold ${isCurrent ? 'text-forest-600 dark:text-emerald-400' : 'text-stone-800 dark:text-stone-200'}`}>
+                  {lvl}
+                </p>
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
+                  {lvlPassed}/{lvlLessons.length}
+                </p>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Upcoming Live Classes Card */}
+      <section className="border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Video className="w-4 h-4 text-forest-600 dark:text-emerald-400" />
+            <h2 className="font-display text-xl font-semibold text-stone-900 dark:text-stone-50">
+              Prochains cours en direct
+            </h2>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate?.('live')}
+            className="text-xs font-medium text-forest-600 dark:text-emerald-400 hover:underline whitespace-nowrap cursor-pointer"
+          >
+            Voir tous les directs →
+          </button>
+        </div>
+        {(() => {
+          const upcoming = liveSessions
+            .filter((s) => isSessionActiveNow(s) || s.status === 'scheduled')
+            .slice(0, 3);
+          if (upcoming.length === 0) {
+            return (
+              <p className="text-sm text-stone-500 dark:text-stone-400">
+                Aucun cours en direct n’est programmé pour le moment. Les prochaines séances créées par David s’afficheront ici.
+              </p>
+            );
+          }
+          return (
+            <div className="divide-y divide-stone-200 dark:divide-emerald-950/70">
+              {upcoming.map((s) => {
+                const liveNow = isSessionActiveNow(s);
+                return (
+                  <div key={s.id} className="py-3 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-xs font-medium flex items-center gap-1.5 text-stone-500 dark:text-stone-400">
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                        <span>{liveNow ? 'En direct maintenant' : formatLiveDateTime(s.scheduledAt)}</span>
+                        <span aria-hidden="true">·</span>
+                        <span>{s.level}</span>
+                      </p>
+                      <p className="text-sm font-semibold text-stone-900 dark:text-stone-100 truncate mt-0.5">
+                        {s.title}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate?.('live')}
+                      className={`px-3.5 py-1.5 text-xs font-medium rounded-lg whitespace-nowrap shrink-0 cursor-pointer ${
+                        liveNow
+                          ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
+                          : 'bg-forest-50 dark:bg-elevated-dark text-forest-600 dark:text-emerald-400 border border-forest-200 dark:border-emerald-800'
+                      }`}
+                    >
+                      {liveNow ? 'Rejoindre' : 'Détails'}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          );
+        })()}
+      </section>
 
       {/* Real 4-Column Metric Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 border-t border-l border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl overflow-hidden">
@@ -432,31 +547,40 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       {/* Announcements Section */}
       {announcements.filter((a) => a.published).length > 0 && (
         <section className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-4">
-          <div className="flex items-center gap-2">
-            <Megaphone className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
-            <h2 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-50">
-              Annonces et actualités
-            </h2>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <Megaphone className="w-4 h-4 text-iris-600 dark:text-iris-400" />
+              <h2 className="font-display text-xl font-semibold text-stone-900 dark:text-stone-50">
+                Actualités récentes
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate?.('news')}
+              className="text-xs font-medium text-forest-600 dark:text-emerald-400 hover:underline whitespace-nowrap cursor-pointer"
+            >
+              Toutes les actualités →
+            </button>
           </div>
-          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="divide-y divide-stone-200 dark:divide-emerald-950/70">
             {[...announcements]
               .filter((a) => a.published)
               .sort((a, b) => Number(b.pinned) - Number(a.pinned) || toMillis(b.createdAt) - toMillis(a.createdAt))
               .slice(0, 4)
               .map((ann) => {
-                const target = ann.actionTarget as 'courses' | 'challenges' | 'polls' | 'support' | undefined;
-                const canNavigate = target && ['courses', 'challenges', 'polls', 'support'].includes(target);
+                const target = ann.actionTarget as 'courses' | 'challenges' | 'polls' | 'support' | 'live' | undefined;
+                const canNavigate = target && ['courses', 'challenges', 'polls', 'support', 'live'].includes(target);
                 return (
                   <div key={ann.id} className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-start justify-between gap-3">
                     <div className="space-y-1 min-w-0">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
                         {ann.pinned && (
-                          <span className="inline-flex items-center gap-1 text-[#9C7222] dark:text-[#D4AD5F] font-medium">
+                          <span className="inline-flex items-center gap-1 text-terracotta-600 dark:text-terracotta-400 font-medium">
                             <Pin className="w-3 h-3" />
                             Épinglé
                           </span>
                         )}
-                        <span className="font-medium text-[#1B4D89] dark:text-[#60A5FA]">
+                        <span className="font-medium text-iris-600 dark:text-iris-400">
                           {ANNOUNCEMENT_TYPE_LABELS[ann.type]}
                         </span>
                         {ann.createdAt ? (
@@ -466,10 +590,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           </>
                         ) : null}
                       </div>
-                      <p className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                      <p className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                         {ann.title}
                       </p>
-                      <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed whitespace-pre-line">
+                      <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed whitespace-pre-line">
                         {ann.body}
                       </p>
                     </div>
@@ -477,7 +601,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                       <button
                         type="button"
                         onClick={() => onNavigate?.(target)}
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline whitespace-nowrap shrink-0 self-start cursor-pointer"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-forest-600 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0 self-start cursor-pointer"
                       >
                         {ann.actionLabel}
                         <ArrowRight className="w-3.5 h-3.5" />
@@ -531,37 +655,37 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     <linearGradient id="scoreFill" x1="0" y1="0" x2="0" y2="1">
                       <stop
                         offset="5%"
-                        stopColor={theme === 'dark' ? '#60A5FA' : '#1B4D89'}
+                        stopColor={theme === 'dark' ? '#34D399' : '#185138'}
                         stopOpacity={0.25}
                       />
                       <stop
                         offset="95%"
-                        stopColor={theme === 'dark' ? '#60A5FA' : '#1B4D89'}
+                        stopColor={theme === 'dark' ? '#34D399' : '#185138'}
                         stopOpacity={0}
                       />
                     </linearGradient>
                   </defs>
                   <CartesianGrid
                     strokeDasharray="3 3"
-                    stroke={theme === 'dark' ? '#1E293B' : '#E2E8F0'}
+                    stroke={theme === 'dark' ? '#1E2E26' : '#E5E3DC'}
                     vertical={false}
                   />
                   <XAxis
                     dataKey="label"
-                    tick={{ fontSize: 11, fill: theme === 'dark' ? '#94A3B8' : '#64748B' }}
+                    tick={{ fontSize: 11, fill: theme === 'dark' ? '#94A3B8' : '#57534E' }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <YAxis
                     domain={[0, 100]}
-                    tick={{ fontSize: 11, fill: theme === 'dark' ? '#94A3B8' : '#64748B' }}
+                    tick={{ fontSize: 11, fill: theme === 'dark' ? '#94A3B8' : '#57534E' }}
                     axisLine={false}
                     tickLine={false}
                   />
                   <Tooltip
                     contentStyle={{
-                      backgroundColor: theme === 'dark' ? '#0F151E' : '#FFFFFF',
-                      borderColor: theme === 'dark' ? '#334155' : '#E2E8F0',
+                      backgroundColor: theme === 'dark' ? '#131D18' : '#FDFCF9',
+                      borderColor: theme === 'dark' ? '#1F362B' : '#D6D3CB',
                       borderRadius: '8px',
                       fontSize: '12px',
                     }}
@@ -570,7 +694,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   <Area
                     type="monotone"
                     dataKey="score"
-                    stroke={theme === 'dark' ? '#60A5FA' : '#1B4D89'}
+                    stroke={theme === 'dark' ? '#34D399' : '#185138'}
                     strokeWidth={2}
                     fillOpacity={1}
                     fill="url(#scoreFill)"

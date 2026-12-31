@@ -12,6 +12,7 @@ import {
   AlertCircle,
   Loader2,
   Video,
+  Mail,
 } from 'lucide-react';
 import type {
   Announcement,
@@ -35,6 +36,7 @@ import { AdminPollsTab } from './admin/AdminPollsTab';
 import { AdminAnnouncementsTab } from './admin/AdminAnnouncementsTab';
 import { AdminLearnersTab } from './admin/AdminLearnersTab';
 import { AdminLiveClassesTab } from './admin/AdminLiveClassesTab';
+import { AdminRemindersTab } from './admin/AdminRemindersTab';
 
 interface AdminViewProps {
   adminUid: string;
@@ -67,7 +69,8 @@ type AdminTab =
   | 'challenges'
   | 'polls'
   | 'announcements'
-  | 'learners';
+  | 'learners'
+  | 'reminders';
 
 export const AdminView: React.FC<AdminViewProps> = ({
   adminUid,
@@ -117,8 +120,9 @@ export const AdminView: React.FC<AdminViewProps> = ({
     { id: 'exercises', label: 'Exercices', icon: CheckSquare },
     { id: 'challenges', label: 'Défis quotidiens', icon: Calendar },
     { id: 'polls', label: 'Sondages', icon: BarChart2 },
-    { id: 'announcements', label: 'Annonces', icon: Megaphone },
+    { id: 'announcements', label: 'Actualités', icon: Megaphone },
     { id: 'learners', label: 'Apprenants', icon: Users },
+    { id: 'reminders', label: 'Rappels & Sécurité', icon: Mail },
   ];
 
   return (
@@ -197,6 +201,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
           courses={courses}
           modules={modules}
           lessons={lessons}
+          exercises={exercises}
           mediaAssets={mediaAssets}
           hasDatabaseContent={hasDatabaseContent}
           onRefresh={onRefresh}
@@ -263,6 +268,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
         />
       )}
       {tab === 'learners' && <AdminLearnersTab />}
+      {tab === 'reminders' && <AdminRemindersTab />}
     </div>
   );
 };

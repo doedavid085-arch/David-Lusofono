@@ -1,13 +1,15 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Trash2, Eye, EyeOff, Edit3, FolderPlus, Paperclip, Film } from 'lucide-react';
+import { Plus, Trash2, Eye, EyeOff, Edit3, FolderPlus, Paperclip, Film, AlertCircle } from 'lucide-react';
 import {
   CEFR_LEVELS,
+  STANDARD_COURSE_CATEGORIES,
   type AttachmentItem,
   type Category,
   type CEFRLevel,
   type ContentVariant,
   type Course,
   type CourseModule,
+  type Exercise,
   type Lesson,
   type MediaAsset,
 } from '../../types';
@@ -15,6 +17,7 @@ import {
   adminDeleteCategory,
   adminDeleteCourse,
   adminDeleteLesson,
+  adminEnsureStandardCategories,
   adminSaveCategory,
   adminSaveCourse,
   adminSaveLesson,
@@ -30,6 +33,7 @@ interface AdminCoursesTabProps {
   courses: Course[];
   modules: CourseModule[];
   lessons: Lesson[];
+  exercises?: Exercise[];
   mediaAssets: MediaAsset[];
   hasDatabaseContent: boolean;
   onRefresh: () => Promise<void>;
@@ -42,6 +46,7 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
   courses,
   modules,
   lessons,
+  exercises = [],
   mediaAssets,
   hasDatabaseContent,
   onRefresh,
@@ -362,14 +367,43 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
               onChange={(e) => setCatDesc(e.target.value)}
               className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#0F151E] border border-slate-300 dark:border-slate-700 rounded-lg"
             />
-            <button
-              type="submit"
-              disabled={busy}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer"
-            >
-              <FolderPlus className="w-4 h-4" />
-              Ajouter la catégorie
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={busy}
+                className="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg cursor-pointer"
+              >
+                <FolderPlus className="w-4 h-4" />
+                Ajouter la catégorie
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={async () => {
+                  setBusy(true);
+                  try {
+                    const added = await adminEnsureStandardCategories(
+                      categories,
+                      STANDARD_COURSE_CATEGORIES,
+                    );
+                    await onRefresh();
+                    notify(
+                      'ok',
+                      added > 0
+                        ? `${added} catégorie(s) standard ajoutée(s) sur les 10 recommandées.`
+                        : 'Les 10 catégories recommandées sont déjà présentes.',
+                    );
+                  } catch {
+                    notify('err', 'Impossible de créer les catégories standard.');
+                  } finally {
+                    setBusy(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-forest-600 dark:text-emerald-400 border border-forest-200 dark:border-emerald-800 bg-forest-50 dark:bg-elevated-dark rounded-lg cursor-pointer"
+              >
+                Ajouter les 10 catégories types
+              </button>
+            </div>
           </form>
 
           <div className="lg:col-span-7 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl divide-y divide-slate-200 dark:divide-slate-800 h-fit">
@@ -524,6 +558,7 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
             {courses.map((c) => {
               const cat = categories.find((x) => x.id === c.categoryId);
               const introMedia = findCourseIntroMedia(c.id);
+              const courseExCount = exercises.filter((e) => e.courseId === c.id).length;
               return (
                 <div key={c.id} className="p-4 flex items-center justify-between gap-4">
                   <div className="min-w-0">
@@ -531,14 +566,22 @@ export const AdminCoursesTab: React.FC<AdminCoursesTabProps> = ({
                       <span className="truncate">{c.title}</span>
                       {introMedia && (
                         <Film
-                          className="w-3.5 h-3.5 text-[#1B4D89] dark:text-[#60A5FA] shrink-0"
+                          className="w-3.5 h-3.5 text-forest-600 dark:text-emerald-400 shrink-0"
                           aria-label="Vidéo de présentation associée"
                         />
                       )}
                     </p>
-                    <p className="text-xs text-slate-500 dark:text-slate-400">
-                      {c.level} · {c.variant}
-                      {cat ? ` · ${cat.name}` : ''} · {c.published ? 'Publié' : 'Brouillon'}
+                    <p className="text-xs text-stone-500 dark:text-stone-400 flex flex-wrap items-center gap-x-2">
+                      <span>
+                        {c.level} · {c.variant}
+                        {cat ? ` · ${cat.name}` : ''} · {c.published ? 'Publié' : 'Brouillon'}
+                      </span>
+                      {courseExCount === 0 && (
+                        <span className="inline-flex items-center gap-1 text-terracotta-600 dark:text-terracotta-400 font-medium">
+                          <AlertCircle className="w-3 h-3" />
+                          Sans exercices
+                        </span>
+                      )}
                     </p>
                   </div>
                   {hasDatabaseContent && (

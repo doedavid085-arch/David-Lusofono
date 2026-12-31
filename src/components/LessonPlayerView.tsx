@@ -14,6 +14,8 @@ import {
   Clock,
   Volume2,
   Film,
+  AlertCircle,
+  FileText,
 } from 'lucide-react';
 import {
   DEFAULT_SERIES_SIZE,
@@ -22,12 +24,17 @@ import {
   type Lesson,
   type VariantChoice,
 } from '../types';
-import { normalizeAnswer } from '../lib/videoUtils';
+import { isPdfUrl } from '../lib/videoUtils';
+import {
+  evaluateExerciseSeries,
+  getUnansweredQuestionNumbers,
+  isExerciseAnswerCorrect,
+} from '../lib/exerciseEval';
 import {
   extractQuotedPortugueseSegments,
   stopAllPronunciation,
 } from '../lib/pronunciation';
-import { VideoPlayer } from './VideoPlayer';
+import { PdfPreview, VideoPlayer } from './VideoPlayer';
 import { AudioPronounceButton } from './AudioPronounceButton';
 
 interface LessonPlayerViewProps {
@@ -67,6 +74,8 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
   const [savedSuccess, setSavedSuccess] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
+  const [incompleteNotice, setIncompleteNotice] = useState('');
+  const [openPdfUrl, setOpenPdfUrl] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [audioVariant, setAudioVariant] = useState<VariantChoice>(
     lesson.variant === 'PT-PT' || lesson.variant === 'PT-BR'
@@ -134,42 +143,45 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
 
   // Lesson video is rendered via reusable VideoPlayer (direct MP4/MOV/WebM or YouTube/Vimeo)
 
-  const checkIsCorrect = (ex: Exercise, userRaw: string): boolean => {
-    const normalized = normalizeAnswer(userRaw);
-    if (!normalized) return false;
-    const pool = [ex.correctAnswer, ...(ex.acceptedAnswers || [])];
-    return pool.some((candidate) => normalizeAnswer(candidate) === normalized);
-  };
+  const unansweredNumbers = useMemo(
+    () => getUnansweredQuestionNumbers(lessonExercises, answers),
+    [lessonExercises, answers],
+  );
+
+  const checkIsCorrect = (ex: Exercise, userRaw: string): boolean =>
+    isExerciseAnswerCorrect(ex, userRaw);
 
   const evaluateAll = async () => {
     if (lessonExercises.length === 0) return;
-    const nextSubmitted: Record<string, boolean> = {};
-    let correctCount = 0;
-    let pointsEarned = 0;
-    let pointsTotal = 0;
 
+    // Require learners to answer every question in the series before seeing final results
+    const missing = getUnansweredQuestionNumbers(lessonExercises, answers);
+    if (missing.length > 0) {
+      setIncompleteNotice(
+        `Veuillez répondre à toutes les questions avant de terminer. Question(s) restante(s) : ${missing.join(', ')}.`,
+      );
+      return;
+    }
+    setIncompleteNotice('');
+
+    const nextSubmitted: Record<string, boolean> = {};
     for (const ex of lessonExercises) {
       nextSubmitted[ex.id] = true;
-      pointsTotal += ex.points;
-      if (checkIsCorrect(ex, answers[ex.id] || '')) {
-        correctCount += 1;
-        pointsEarned += ex.points;
-      }
     }
-
     setSubmitted(nextSubmitted);
-    const scorePercent = pointsTotal > 0 ? Math.round((pointsEarned / pointsTotal) * 100) : 0;
+
+    const evalSummary = evaluateExerciseSeries(lessonExercises, answers);
 
     if (isAuthenticated) {
       setSaving(true);
       setSaveError('');
       try {
         await onSaveEvaluation({
-          scorePercent,
-          pointsEarned,
-          pointsTotal,
-          correctCount,
-          totalQuestions: lessonExercises.length,
+          scorePercent: evalSummary.scorePercent,
+          pointsEarned: evalSummary.pointsEarned,
+          pointsTotal: evalSummary.pointsTotal,
+          correctCount: evalSummary.correctCount,
+          totalQuestions: evalSummary.totalQuestions,
         });
         setSavedSuccess(true);
       } catch {
@@ -185,23 +197,14 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
     setSubmitted({});
     setSavedSuccess(false);
     setSaveError('');
+    setIncompleteNotice('');
     setSecondsLeft(lesson.seriesTimeLimitSeconds || null);
   };
 
-  const summaryStats = useMemo(() => {
-    let correct = 0;
-    let earned = 0;
-    let total = 0;
-    for (const ex of lessonExercises) {
-      total += ex.points;
-      if (submitted[ex.id] && checkIsCorrect(ex, answers[ex.id] || '')) {
-        correct += 1;
-        earned += ex.points;
-      }
-    }
-    const percent = total > 0 ? Math.round((earned / total) * 100) : 0;
-    return { correct, earned, total, percent };
-  }, [lessonExercises, submitted, answers]);
+  const seriesEval = useMemo(
+    () => evaluateExerciseSeries(lessonExercises, answers),
+    [lessonExercises, answers],
+  );
 
   return (
     <div className="max-w-4xl space-y-6">
@@ -269,25 +272,44 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
 
       {/* Attachments */}
       {lesson.attachments && lesson.attachments.length > 0 && (
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-4 space-y-2">
-          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+        <div className="border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl p-4 space-y-3">
+          <p className="text-xs font-semibold text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
             <Paperclip className="w-3.5 h-3.5" />
             Fichiers joints à la leçon
           </p>
           <div className="flex flex-wrap gap-3">
-            {lesson.attachments.map((att, idx) => (
-              <a
-                key={idx}
-                href={att.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline"
-              >
-                {att.title}
-                <ExternalLink className="w-3 h-3" />
-              </a>
-            ))}
+            {lesson.attachments.map((att, idx) => {
+              const isPdf = att.kind === 'pdf' || isPdfUrl(att.url);
+              return isPdf ? (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setOpenPdfUrl((prev) => (prev === att.url ? null : att.url))}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-iris-600 dark:text-iris-400 bg-iris-50 dark:bg-iris-600/15 border border-iris-100 dark:border-iris-400/30 rounded-lg hover:underline cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  {openPdfUrl === att.url ? `Masquer ${att.title}` : `Lire le PDF : ${att.title}`}
+                </button>
+              ) : (
+                <a
+                  key={idx}
+                  href={att.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-forest-600 dark:text-emerald-400 hover:underline"
+                >
+                  {att.title}
+                  <ExternalLink className="w-3 h-3" />
+                </a>
+              );
+            })}
           </div>
+          {openPdfUrl && (
+            <PdfPreview
+              url={openPdfUrl}
+              title={lesson.attachments.find((a) => a.url === openPdfUrl)?.title || 'Support PDF'}
+            />
+          )}
         </div>
       )}
 
@@ -734,52 +756,118 @@ export const LessonPlayerView: React.FC<LessonPlayerViewProps> = ({
                 })}
 
                 {!allSubmitted ? (
-                  <div className="flex flex-wrap items-center justify-between gap-4">
-                    {!isAuthenticated && (
-                      <p className="text-xs text-slate-500">
-                        <button
-                          type="button"
-                          onClick={() => onOpenAuth('register')}
-                          className="text-[#1B4D89] dark:text-[#60A5FA] font-medium hover:underline cursor-pointer"
-                        >
-                          Connectez-vous
-                        </button>{' '}
-                        pour enregistrer votre note.
-                      </p>
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600 dark:text-stone-400">
+                      <span className="font-mono tabular-nums">
+                        Progression : {lessonExercises.length - unansweredNumbers.length}/{lessonExercises.length} question{lessonExercises.length > 1 ? 's' : ''} répondue{lessonExercises.length - unansweredNumbers.length > 1 ? 's' : ''}
+                      </span>
+                      {unansweredNumbers.length > 0 && (
+                        <span>
+                          Répondez à toutes les questions pour voir vos résultats finaux.
+                        </span>
+                      )}
+                    </div>
+
+                    {incompleteNotice && (
+                      <div
+                        role="alert"
+                        className="flex items-start gap-2 p-3 rounded-lg border border-terracotta-400/50 bg-terracotta-50 dark:bg-terracotta-600/15 text-xs text-terracotta-600 dark:text-terracotta-400"
+                      >
+                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                        <span>{incompleteNotice}</span>
+                      </div>
                     )}
-                    <button
-                      type="button"
-                      disabled={saving}
-                      onClick={evaluateAll}
-                      className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer ml-auto"
-                    >
-                      <Save className="w-4 h-4" />
-                      {saving ? 'Enregistrement...' : 'Valider mes réponses'}
-                    </button>
-                  </div>
-                ) : (
-                  <div className="p-5 rounded-xl border border-slate-200 dark:border-slate-700 bg-[#F0F5FB]/70 dark:bg-[#1A2433] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                      <p className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA]">
-                        Note finale
-                      </p>
-                      <p className="font-display text-2xl font-semibold tabular-nums mt-0.5">
-                        {summaryStats.percent}% · {summaryStats.correct}/{lessonExercises.length} réussis
-                      </p>
-                      {savedSuccess && (
-                        <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">
-                          Résultat enregistré dans Firestore.
+
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      {!isAuthenticated && (
+                        <p className="text-xs text-stone-500">
+                          <button
+                            type="button"
+                            onClick={() => onOpenAuth('register')}
+                            className="text-forest-600 dark:text-emerald-400 font-medium hover:underline cursor-pointer"
+                          >
+                            Connectez-vous
+                          </button>{' '}
+                          pour enregistrer votre note.
                         </p>
                       )}
-                      {saveError && <p className="text-xs text-rose-600 mt-1">{saveError}</p>}
+                      <button
+                        type="button"
+                        disabled={saving || unansweredNumbers.length > 0}
+                        onClick={evaluateAll}
+                        title={
+                          unansweredNumbers.length > 0
+                            ? `Questions restantes : ${unansweredNumbers.join(', ')}`
+                            : undefined
+                        }
+                        className="inline-flex items-center gap-2 px-6 py-3 text-sm font-medium text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-lg cursor-pointer ml-auto disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <Save className="w-4 h-4" />
+                        {saving ? 'Enregistrement…' : 'Terminer et voir mes résultats'}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={onBack}
-                      className="px-5 py-2.5 text-sm font-medium text-white bg-[#1B4D89] rounded-lg cursor-pointer"
-                    >
-                      Retour au parcours
-                    </button>
+                  </div>
+                ) : (
+                  <div className="p-6 rounded-xl border border-forest-200 dark:border-emerald-900 bg-forest-50/70 dark:bg-elevated-dark space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                      <div>
+                        <p className="text-xs font-medium text-forest-600 dark:text-emerald-400">
+                          Résultats finaux de la série
+                        </p>
+                        <p className="font-display text-3xl font-semibold tabular-nums mt-0.5 text-stone-900 dark:text-stone-50">
+                          {seriesEval.scoreOutOf10}/10 · {seriesEval.scorePercent} %
+                        </p>
+                        <p className="text-xs text-stone-600 dark:text-stone-300 mt-1">
+                          {seriesEval.correctCount} bonne{seriesEval.correctCount > 1 ? 's' : ''} réponse{seriesEval.correctCount > 1 ? 's' : ''} · {seriesEval.incorrectCount} erreur{seriesEval.incorrectCount > 1 ? 's' : ''} sur {seriesEval.totalQuestions} questions
+                        </p>
+                        {savedSuccess && (
+                          <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">
+                            Résultat enregistré dans votre historique.
+                          </p>
+                        )}
+                        {saveError && <p className="text-xs text-rose-600 mt-1">{saveError}</p>}
+                      </div>
+                      <div className="flex flex-wrap gap-2 shrink-0">
+                        <button
+                          type="button"
+                          onClick={resetExercises}
+                          className="px-4 py-2.5 text-xs font-medium border border-stone-300 dark:border-emerald-800 rounded-lg bg-surface-light dark:bg-surface-dark hover:bg-stone-100 dark:hover:bg-forest-900 cursor-pointer"
+                        >
+                          Refaire la série
+                        </button>
+                        <button
+                          type="button"
+                          onClick={onBack}
+                          className="px-5 py-2.5 text-sm font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg cursor-pointer"
+                        >
+                          Retour aux cours
+                        </button>
+                      </div>
+                    </div>
+
+                    {seriesEval.reviewPoints.length > 0 && (
+                      <div className="pt-4 border-t border-forest-200/80 dark:border-emerald-900/70 space-y-2">
+                        <h3 className="text-xs font-semibold uppercase tracking-wide text-stone-700 dark:text-stone-200">
+                          Points à réviser
+                        </h3>
+                        <ul className="space-y-1.5 text-xs sm:text-sm text-stone-700 dark:text-stone-300 list-disc pl-5">
+                          {seriesEval.reviewPoints.map((pt, i) => (
+                            <li key={i}>{pt}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+
+                    <div className="pt-4 border-t border-forest-200/80 dark:border-emerald-900/70 space-y-2">
+                      <h3 className="text-xs font-semibold uppercase tracking-wide text-iris-600 dark:text-iris-400">
+                        Suggestions de révision
+                      </h3>
+                      <ul className="space-y-1 text-xs sm:text-sm text-stone-700 dark:text-stone-300 list-disc pl-5">
+                        {seriesEval.revisionSuggestions.map((sg, i) => (
+                          <li key={i}>{sg}</li>
+                        ))}
+                      </ul>
+                    </div>
                   </div>
                 )}
               </div>

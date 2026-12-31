@@ -18,6 +18,11 @@ import {
   Mail,
   CheckCircle2,
   Video,
+  Newspaper,
+  TrendingUp,
+  Award,
+  User,
+  Settings,
 } from 'lucide-react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { LandingPage } from './components/LandingPage';
@@ -26,6 +31,13 @@ import { DashboardView } from './components/DashboardView';
 import { CoursesView } from './components/CoursesView';
 import { LessonPlayerView } from './components/LessonPlayerView';
 import { ChallengesView, PollsView } from './components/CommunityViews';
+import { NewsView } from './components/NewsView';
+import {
+  ProfileView,
+  ProgressView,
+  ResultsView,
+  SettingsView,
+} from './components/LearnerSpaceViews';
 import { AdminView } from './components/AdminView';
 import {
   ADMIN_DIAG_BUILD_TAG,
@@ -41,6 +53,12 @@ import {
   joinLiveSessionOnWorker,
   subscribeLiveSessions,
 } from './lib/liveClassesData';
+import {
+  readReminderPrefs,
+  recordPedagogicalActivity,
+  saveReminderPrefs,
+  type ReminderPreferences,
+} from './lib/inactivityReminders';
 import {
   auth,
   getIdTokenResult,
@@ -109,6 +127,11 @@ type AppView =
   | 'live'
   | 'live-room'
   | 'challenges'
+  | 'news'
+  | 'progress'
+  | 'results'
+  | 'profile'
+  | 'settings'
   | 'polls'
   | 'admin'
   | 'support';
@@ -191,9 +214,16 @@ export default function App() {
     token: string;
     expiresAtMs: number;
   } | null>(null);
+  const [reminderPrefs, setReminderPrefs] = useState<ReminderPreferences>(() =>
+    readReminderPrefs('guest'),
+  );
 
   const isAuthenticated = Boolean(firebaseUser && profile);
   const preferredVariant: VariantChoice = profile?.preferredVariant ?? localVariant;
+
+  useEffect(() => {
+    setReminderPrefs(readReminderPrefs(firebaseUser?.uid || 'guest'));
+  }, [firebaseUser?.uid]);
 
   // Apply Tailwind v4 `.dark` class cleanly to <html>
   useEffect(() => {
@@ -791,6 +821,7 @@ export default function App() {
     setView('lesson');
     window.scrollTo({ top: 0, behavior: 'smooth' });
     if (profile) {
+      setReminderPrefs(recordPedagogicalActivity(profile.uid));
       await recordLessonStarted(profile.uid, lesson, preferredVariant);
       await refreshLearnerData(profile.uid);
     }
@@ -810,6 +841,23 @@ export default function App() {
     await updateUserPreferences(profile.uid, { dailyGoalLessons: goal });
   };
 
+  const handleUpdateProfile = async (updates: {
+    displayName: string;
+    preferredVariant: VariantChoice;
+    currentLevel: CEFRLevel;
+    dailyGoalLessons: number;
+  }) => {
+    if (!profile) return;
+    setLocalVariant(updates.preferredVariant);
+    setProfile((prev) => (prev ? { ...prev, ...updates } : prev));
+    await updateUserPreferences(profile.uid, updates);
+  };
+
+  const handleUpdateReminderPrefs = (patch: Partial<ReminderPreferences>) => {
+    const uid = firebaseUser?.uid || 'guest';
+    setReminderPrefs(saveReminderPrefs(uid, patch));
+  };
+
   const handleLogout = async () => {
     await signOut(auth);
     setView('landing');
@@ -817,20 +865,33 @@ export default function App() {
   };
 
   const navItems = [
-    { id: 'dashboard', label: 'Tableau de bord', icon: LayoutDashboard },
+    { id: 'dashboard', label: 'Accueil', icon: LayoutDashboard },
     { id: 'courses', label: 'Mes cours', icon: BookOpen },
     { id: 'live', label: 'Cours en direct', icon: Video, badge: activeLiveSessions.length > 0 },
-    { id: 'challenges', label: 'Défi quotidien', icon: Flame },
+    { id: 'challenges', label: 'Défi du jour', icon: Flame },
+    { id: 'news', label: 'Actualités', icon: Newspaper },
+    { id: 'progress', label: 'Ma progression', icon: TrendingUp },
+    { id: 'results', label: 'Mes résultats', icon: Award },
+    { id: 'profile', label: 'Mon profil', icon: User },
+    { id: 'settings', label: 'Paramètres', icon: Settings },
     { id: 'polls', label: 'Sondages', icon: BarChart2 },
-    { id: 'support', label: 'Besoin d’aide ?', icon: MessageCircle },
+    { id: 'support', label: 'Aide', icon: MessageCircle },
     ...(isAdmin ? [{ id: 'admin', label: 'Administration', icon: ShieldCheck }] : []),
+  ];
+
+  const mobileBottomNavItems = [
+    { id: 'dashboard' as AppView, label: 'Accueil', icon: LayoutDashboard },
+    { id: 'courses' as AppView, label: 'Cours', icon: BookOpen },
+    { id: 'live' as AppView, label: 'Direct', icon: Video, badge: activeLiveSessions.length > 0 },
+    { id: 'news' as AppView, label: 'Actualités', icon: Newspaper },
+    { id: 'profile' as AppView, label: 'Profil', icon: User },
   ];
 
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#FAFBFD] dark:bg-[#0B1017] text-slate-700 dark:text-slate-300 flex items-center justify-center">
+      <div className="min-h-screen bg-canvas-light dark:bg-canvas-dark text-stone-700 dark:text-stone-300 flex items-center justify-center">
         <div className="flex items-center gap-3 text-sm">
-          <Loader2 className="w-4 h-4 animate-spin text-[#1B4D89] dark:text-[#60A5FA]" />
+          <Loader2 className="w-4 h-4 animate-spin text-forest-600 dark:text-emerald-400" />
           <span>Chargement de DAVID LUSÓFONO…</span>
         </div>
       </div>
@@ -887,23 +948,23 @@ export default function App() {
           />
         </>
       ) : (
-        <div className="min-h-screen bg-[#FAFBFD] dark:bg-[#0B1017] text-slate-900 dark:text-slate-100 flex flex-col lg:flex-row">
+        <div className="min-h-screen bg-canvas-light dark:bg-canvas-dark text-stone-900 dark:text-stone-100 flex flex-col lg:flex-row">
           {/* Desktop Sidebar */}
-          <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F151E] sticky top-0 h-screen">
-            <div className="p-6 border-b border-slate-200 dark:border-slate-800">
+          <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark sticky top-0 h-screen">
+            <div className="p-6 border-b border-stone-200 dark:border-emerald-950/70">
               <button
                 type="button"
                 onClick={() => setView('landing')}
-                className="font-display text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-50 hover:text-[#1B4D89] dark:hover:text-[#60A5FA] transition-colors cursor-pointer"
+                className="font-display text-lg font-semibold tracking-tight text-stone-900 dark:text-stone-50 hover:text-forest-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
               >
                 DAVID LUSÓFONO
               </button>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-1">
                 Aprenda português.
               </p>
             </div>
 
-            <nav className="flex-1 p-4 space-y-1">
+            <nav className="flex-1 p-3 space-y-0.5 overflow-y-auto">
               {navItems.map((item) => {
                 const Icon = item.icon;
                 const active = view === item.id || (view === 'lesson' && item.id === 'courses');
@@ -911,15 +972,18 @@ export default function App() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setView(item.id as AppView)}
-                    className={`w-full flex items-center gap-3 px-3.5 py-2.5 text-sm font-medium rounded-lg transition-colors cursor-pointer ${
+                    onClick={() => {
+                      setView(item.id as AppView);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
+                    className={`w-full flex items-center gap-3 px-3.5 py-2 text-sm font-medium rounded-lg transition-colors whitespace-nowrap cursor-pointer ${
                       active
-                        ? 'bg-[#F0F5FB] dark:bg-[#1B4D89]/25 text-[#1B4D89] dark:text-[#60A5FA]'
-                        : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70'
+                        ? 'bg-forest-50 dark:bg-elevated-dark text-forest-600 dark:text-emerald-400'
+                        : 'text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-elevated-dark/60'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
-                    <span className="flex-1 text-left">{item.label}</span>
+                    <span className="flex-1 text-left truncate">{item.label}</span>
                     {'badge' in item && item.badge && (
                       <span
                         className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
@@ -931,16 +995,16 @@ export default function App() {
               })}
             </nav>
 
-            <div className="p-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="p-4 border-t border-stone-200 dark:border-emerald-950/70 space-y-1.5">
               {(profile?.email || firebaseUser?.email) && (
-                <div className="px-3.5 py-2 text-xs text-slate-500 dark:text-slate-400 truncate">
+                <div className="px-3.5 py-1.5 text-xs text-stone-500 dark:text-stone-400 truncate">
                   {profile?.email || firebaseUser?.email}
                 </div>
               )}
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded-lg transition-colors cursor-pointer"
+                className="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-elevated-dark/60 rounded-lg transition-colors cursor-pointer"
               >
                 {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
                 {theme === 'light' ? 'Mode sombre' : 'Mode clair'}
@@ -948,7 +1012,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setView('landing')}
-                className="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800/70 rounded-lg transition-colors cursor-pointer"
+                className="w-full flex items-center gap-3 px-3.5 py-2 text-xs font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-elevated-dark/60 rounded-lg transition-colors cursor-pointer"
               >
                 <Home className="w-4 h-4" />
                 Accueil public
@@ -966,7 +1030,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => openAuth('login')}
-                  className="w-full px-3.5 py-2.5 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg transition-colors cursor-pointer"
+                  className="w-full px-3.5 py-2.5 text-xs font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg transition-colors cursor-pointer"
                 >
                   Se connecter
                 </button>
@@ -975,11 +1039,11 @@ export default function App() {
           </aside>
 
           {/* Mobile Header */}
-          <header className="lg:hidden sticky top-0 z-30 h-14 px-4 border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-[#0F151E]/95 backdrop-blur-sm flex items-center justify-between">
+          <header className="lg:hidden sticky top-0 z-30 h-14 px-4 border-b border-stone-200 dark:border-emerald-950/70 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-sm flex items-center justify-between">
             <button
               type="button"
               onClick={() => setView('landing')}
-              className="font-display text-base font-semibold text-slate-900 dark:text-slate-50"
+              className="font-display text-base font-semibold text-stone-900 dark:text-stone-50"
             >
               DAVID LUSÓFONO
             </button>
@@ -987,7 +1051,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="p-2 text-slate-600 dark:text-slate-300 cursor-pointer"
+                className="p-2 text-stone-600 dark:text-stone-300 cursor-pointer"
                 aria-label="Basculer le thème"
               >
                 {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
@@ -995,7 +1059,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
-                className="p-2 text-slate-700 dark:text-slate-200 cursor-pointer"
+                className="p-2 text-stone-700 dark:text-stone-200 cursor-pointer"
                 aria-label="Menu"
               >
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -1005,14 +1069,15 @@ export default function App() {
 
           {/* Mobile Drawer */}
           {mobileMenuOpen && (
-            <div className="lg:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0F151E] p-4 space-y-1">
+            <div className="lg:hidden border-b border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark p-4 space-y-1">
               {(profile?.email || firebaseUser?.email) && (
-                <div className="px-3 py-1.5 text-xs text-slate-500 dark:text-slate-400 truncate border-b border-slate-200 dark:border-slate-800 mb-1">
+                <div className="px-3 py-1.5 text-xs text-stone-500 dark:text-stone-400 truncate border-b border-stone-200 dark:border-emerald-950/70 mb-1">
                   {profile?.email || firebaseUser?.email}
                 </div>
               )}
               {navItems.map((item) => {
                 const Icon = item.icon;
+                const active = view === item.id || (view === 'lesson' && item.id === 'courses');
                 return (
                   <button
                     key={item.id}
@@ -1020,8 +1085,13 @@ export default function App() {
                     onClick={() => {
                       setView(item.id as AppView);
                       setMobileMenuOpen(false);
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
                     }}
-                    className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+                    className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 text-sm font-medium rounded-lg cursor-pointer ${
+                      active
+                        ? 'bg-forest-50 dark:bg-elevated-dark text-forest-600 dark:text-emerald-400'
+                        : 'text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-elevated-dark/60'
+                    }`}
                   >
                     <span className="flex items-center gap-3">
                       <Icon className="w-4 h-4" />
@@ -1029,7 +1099,7 @@ export default function App() {
                     </span>
                     {'badge' in item && item.badge && (
                       <span
-                        className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"
+                        className="w-2 h-2 rounded-full bg-emerald-500 shrink-0"
                         aria-label="Cours en direct"
                       />
                     )}
@@ -1052,7 +1122,7 @@ export default function App() {
                     setMobileMenuOpen(false);
                     openAuth('login');
                   }}
-                  className="w-full py-2.5 text-sm font-medium text-white bg-[#1B4D89] rounded-lg cursor-pointer"
+                  className="w-full py-2.5 text-sm font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg cursor-pointer"
                 >
                   Se connecter
                 </button>
@@ -1061,7 +1131,7 @@ export default function App() {
           )}
 
           {/* Main Workspace Content */}
-          <main className="flex-1 p-6 sm:p-8 lg:p-10 max-w-6xl w-full mx-auto space-y-6">
+          <main className="flex-1 p-5 sm:p-8 lg:p-10 pb-24 lg:pb-10 max-w-6xl w-full mx-auto space-y-6">
             {redirectAuthBanner && (
               <div
                 role={redirectAuthBanner.type === 'error' ? 'alert' : 'status'}
@@ -1208,6 +1278,7 @@ export default function App() {
                 activeChallenge={activeChallenge}
                 challengeAttempts={challengeAttempts}
                 mediaAssets={mediaAssets}
+                liveSessions={liveSessions}
                 activePollsCount={activePollsCount}
                 theme={theme}
                 onOpenLesson={handleOpenLesson}
@@ -1257,11 +1328,13 @@ export default function App() {
                 onOpenAuth={openAuth}
                 onMarkCompleted={async () => {
                   if (!profile) return;
+                  setReminderPrefs(recordPedagogicalActivity(profile.uid));
                   await markLessonCompleted(profile.uid, activeLesson, preferredVariant);
                   await refreshLearnerData(profile.uid);
                 }}
                 onSaveEvaluation={async (summary) => {
                   if (!profile) return;
+                  setReminderPrefs(recordPedagogicalActivity(profile.uid));
                   await recordEvaluationResult({
                     uid: profile.uid,
                     lesson: activeLesson,
@@ -1281,11 +1354,65 @@ export default function App() {
                 isAuthenticated={isAuthenticated}
                 onOpenAuth={openAuth}
                 onRefresh={async () => {
+                  if (firebaseUser) {
+                    setReminderPrefs(recordPedagogicalActivity(firebaseUser.uid));
+                  }
                   await Promise.all([
                     refreshProfileOnly(),
                     firebaseUser ? refreshLearnerData(firebaseUser.uid) : Promise.resolve(),
                   ]);
                 }}
+              />
+            )}
+
+            {view === 'news' && (
+              <NewsView
+                announcements={announcements}
+                onNavigate={(target) => {
+                  setView(target);
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
+                }}
+              />
+            )}
+
+            {view === 'progress' && (
+              <ProgressView
+                profile={profile}
+                isAuthenticated={isAuthenticated}
+                courses={courses}
+                lessons={lessons}
+                progress={progress}
+                results={results}
+                onOpenLesson={handleOpenLesson}
+                onOpenAuth={openAuth}
+              />
+            )}
+
+            {view === 'results' && (
+              <ResultsView
+                isAuthenticated={isAuthenticated}
+                results={results}
+                onOpenAuth={openAuth}
+              />
+            )}
+
+            {view === 'profile' && (
+              <ProfileView
+                profile={profile}
+                isAdmin={isAdmin}
+                isAuthenticated={isAuthenticated}
+                onUpdateProfile={handleUpdateProfile}
+                onOpenAuth={openAuth}
+              />
+            )}
+
+            {view === 'settings' && (
+              <SettingsView
+                profile={profile}
+                theme={theme}
+                reminderPrefs={reminderPrefs}
+                onToggleTheme={toggleTheme}
+                onUpdateReminderPrefs={handleUpdateReminderPrefs}
               />
             )}
 
@@ -1360,6 +1487,42 @@ export default function App() {
 
             {view === 'support' && <SupportView />}
           </main>
+
+          {/* Responsive Mobile Bottom Navigation */}
+          <nav
+            aria-label="Navigation principale mobile"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t border-stone-200 dark:border-emerald-950/70 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-sm grid grid-cols-5"
+          >
+            {mobileBottomNavItems.map((item) => {
+              const Icon = item.icon;
+              const active = view === item.id || (view === 'lesson' && item.id === 'courses');
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setView(item.id);
+                    setMobileMenuOpen(false);
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                  className={`relative flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium transition-colors cursor-pointer ${
+                    active
+                      ? 'text-forest-600 dark:text-emerald-400'
+                      : 'text-stone-500 dark:text-stone-400'
+                  }`}
+                >
+                  <Icon className="w-5 h-5" />
+                  <span className="truncate max-w-full px-1">{item.label}</span>
+                  {'badge' in item && item.badge && (
+                    <span
+                      className="absolute top-2 right-[28%] w-2 h-2 rounded-full bg-emerald-500"
+                      aria-label="Cours en direct actif"
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </nav>
         </div>
       )}
 

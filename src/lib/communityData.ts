@@ -141,18 +141,36 @@ export function mapStorageErrorMessage(err: unknown): string {
   }
 }
 
-export function uploadFileToStorage(
+export interface UploadResult {
+  storagePath: string;
+  downloadUrl: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
+export interface UploadController {
+  promise: Promise<UploadResult>;
+  cancel: () => void;
+}
+
+export function createCancellableUpload(
   file: File,
   folder: string,
   onProgress?: (percent: number) => void,
-): Promise<{ storagePath: string; downloadUrl: string; mimeType: string; sizeBytes: number }> {
+): UploadController {
   if (file.size <= 0) {
-    return Promise.reject(new Error('Le fichier sélectionné est vide.'));
+    return {
+      promise: Promise.reject(new Error('Le fichier sélectionné est vide.')),
+      cancel: () => {},
+    };
   }
   if (file.size >= MAX_UPLOAD_BYTES) {
-    return Promise.reject(
-      new Error('Ce fichier dépasse la limite autorisée de 200 Mo. Compressez la vidéo ou utilisez un lien YouTube/Vimeo.'),
-    );
+    return {
+      promise: Promise.reject(
+        new Error('Ce fichier dépasse la limite autorisée de 200 Mo. Compressez la vidéo ou utilisez un lien YouTube/Vimeo.'),
+      ),
+      cancel: () => {},
+    };
   }
 
   const resolvedMime = inferMimeType(file);
@@ -160,12 +178,11 @@ export function uploadFileToStorage(
   const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_').slice(0, 100);
   const storagePath = `media/${safeFolder}/${Date.now()}_${safeName}`;
   const ref = storageRef(storage, storagePath);
+  const task = uploadBytesResumable(ref, file, {
+    contentType: resolvedMime,
+  });
 
-  return new Promise((resolve, reject) => {
-    const task = uploadBytesResumable(ref, file, {
-      contentType: resolvedMime,
-    });
-
+  const promise = new Promise<UploadResult>((resolve, reject) => {
     task.on(
       'state_changed',
       (snap) => {
@@ -189,6 +206,25 @@ export function uploadFileToStorage(
       },
     );
   });
+
+  return {
+    promise,
+    cancel: () => {
+      try {
+        task.cancel();
+      } catch {
+        // ignore cancel after completion
+      }
+    },
+  };
+}
+
+export function uploadFileToStorage(
+  file: File,
+  folder: string,
+  onProgress?: (percent: number) => void,
+): Promise<UploadResult> {
+  return createCancellableUpload(file, folder, onProgress).promise;
 }
 
 export async function adminSaveMediaAsset(
@@ -523,14 +559,47 @@ export async function adminDeletePoll(pollId: string): Promise<void> {
 
 // ---- Announcements ----
 
+const ANN_IMAGE_FALLBACK_KEY = 'dl_announcement_images';
+
+function readAnnouncementImageMap(): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(ANN_IMAGE_FALLBACK_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveAnnouncementImageFallback(id: string, imageUrl: string): void {
+  try {
+    const map = readAnnouncementImageMap();
+    if (imageUrl) {
+      map[id] = imageUrl;
+    } else {
+      delete map[id];
+    }
+    localStorage.setItem(ANN_IMAGE_FALLBACK_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export async function loadAnnouncements(isAdmin: boolean): Promise<Announcement[]> {
   try {
     const q = isAdmin
       ? query(collection(db, 'announcements'), limit(100))
       : query(collection(db, 'announcements'), where('published', '==', true), limit(100));
     const snap = await getDocs(q);
+    const fallbackImages = readAnnouncementImageMap();
     return snap.docs
-      .map((d) => ({ id: d.id, ...(d.data() as Omit<Announcement, 'id'>) }))
+      .map((d) => {
+        const data = d.data() as Omit<Announcement, 'id'>;
+        return {
+          id: d.id,
+          ...data,
+          imageUrl: data.imageUrl || fallbackImages[d.id] || '',
+        };
+      })
       .sort((a, b) => {
         if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
         return toMillis(b.createdAt) - toMillis(a.createdAt);
@@ -549,20 +618,24 @@ export async function adminSaveAnnouncement(
     type: AnnouncementType;
     pinned: boolean;
     published: boolean;
+    imageUrl?: string;
     actionLabel?: string;
     actionTarget?: string;
   },
-): Promise<string> {
-  try {
-    const payload = {
-      title: input.title.trim().slice(0, 160),
-      body: input.body.trim().slice(0, 3000),
-      type: input.type,
-      pinned: input.pinned,
-      published: input.published,
-      actionLabel: (input.actionLabel || '').trim().slice(0, 60),
-      actionTarget: (input.actionTarget || '').trim().slice(0, 40),
-    };
+): Promise<{ id: string; imageStoredLocallyOnly: boolean }> {
+  const cleanImage = (input.imageUrl || '').trim().slice(0, 1000);
+  const basePayload = {
+    title: input.title.trim().slice(0, 160),
+    body: input.body.trim().slice(0, 3000),
+    type: input.type,
+    pinned: input.pinned,
+    published: input.published,
+    actionLabel: (input.actionLabel || '').trim().slice(0, 60),
+    actionTarget: (input.actionTarget || '').trim().slice(0, 40),
+  };
+
+  const writeDoc = async (withImage: boolean): Promise<string> => {
+    const payload = withImage && cleanImage ? { ...basePayload, imageUrl: cleanImage } : basePayload;
     if (input.id) {
       await updateDoc(doc(db, 'announcements', input.id), { ...payload, updatedAt: serverTimestamp() });
       return input.id;
@@ -575,6 +648,31 @@ export async function adminSaveAnnouncement(
       updatedAt: serverTimestamp(),
     });
     return ref.id;
+  };
+
+  try {
+    if (cleanImage) {
+      try {
+        const id = await writeDoc(true);
+        saveAnnouncementImageFallback(id, '');
+        return { id, imageStoredLocallyOnly: false };
+      } catch (imgErr) {
+        const code =
+          typeof imgErr === 'object' && imgErr && 'code' in imgErr
+            ? String((imgErr as { code: unknown }).code)
+            : '';
+        // If published Firestore rules do not yet allow imageUrl, retry cleanly without it
+        if (code === 'permission-denied') {
+          const id = await writeDoc(false);
+          saveAnnouncementImageFallback(id, cleanImage);
+          return { id, imageStoredLocallyOnly: true };
+        }
+        throw imgErr;
+      }
+    }
+    const id = await writeDoc(false);
+    saveAnnouncementImageFallback(id, '');
+    return { id, imageStoredLocallyOnly: false };
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, 'announcements');
   }
@@ -583,6 +681,7 @@ export async function adminSaveAnnouncement(
 export async function adminDeleteAnnouncement(id: string): Promise<void> {
   try {
     await deleteDoc(doc(db, 'announcements', id));
+    saveAnnouncementImageFallback(id, '');
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `announcements/${id}`);
   }

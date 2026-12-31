@@ -260,12 +260,13 @@ service cloud.firestore {
 
     function isValidAnnouncement(data) {
       return data.keys().hasAll(['title', 'body', 'type', 'pinned', 'published', 'createdBy', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['title', 'body', 'type', 'pinned', 'published', 'actionLabel', 'actionTarget', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'body', 'type', 'pinned', 'published', 'imageUrl', 'actionLabel', 'actionTarget', 'createdBy', 'createdAt', 'updatedAt'])
         && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
         && data.body is string && data.body.size() >= 4 && data.body.size() <= 3000
         && data.type in ['info', 'new_course', 'event', 'challenge']
         && data.pinned is bool
         && data.published is bool
+        && (!('imageUrl' in data) || isValidOptionalUrl(data.imageUrl))
         && (!('actionLabel' in data) || (data.actionLabel is string && data.actionLabel.size() <= 60))
         && (!('actionTarget' in data) || (data.actionTarget is string && data.actionTarget.size() <= 40))
         && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128

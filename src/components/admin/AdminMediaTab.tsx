@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Upload,
   Link2,
@@ -32,11 +32,13 @@ import {
 import {
   adminDeleteMediaAsset,
   adminSaveMediaAsset,
+  createCancellableUpload,
   detectMediaKind,
   uploadFileToStorage,
+  type UploadController,
 } from '../../lib/communityData';
 import { formatBytes, getVideoSourceInfo, isValidHttpsUrl } from '../../lib/videoUtils';
-import { VideoPlayer } from '../VideoPlayer';
+import { PdfPreview, VideoPlayer } from '../VideoPlayer';
 
 interface AdminMediaTabProps {
   adminUid: string;
@@ -69,6 +71,8 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
   // Upload state
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
+  const [activeFileInfo, setActiveFileInfo] = useState<{ name: string; sizeBytes: number } | null>(null);
+  const uploadControllerRef = useRef<UploadController | null>(null);
   const [thumbUploading, setThumbUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [uploadTitle, setUploadTitle] = useState('');
@@ -122,14 +126,26 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
     }
   };
 
+  const handleCancelUpload = () => {
+    uploadControllerRef.current?.cancel();
+    uploadControllerRef.current = null;
+    setUploading(false);
+    setProgress(0);
+    setActiveFileInfo(null);
+    setUploadError('Importation annulée par l’administrateur.');
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     setUploadError('');
     setUploading(true);
     setProgress(0);
+    setActiveFileInfo({ name: file.name, sizeBytes: file.size });
     try {
-      const uploaded = await uploadFileToStorage(file, uploadFolder, setProgress);
+      const controller = createCancellableUpload(file, uploadFolder, setProgress);
+      uploadControllerRef.current = controller;
+      const uploaded = await controller.promise;
       const kind = detectMediaKind(uploaded.mimeType, file.name);
       await adminSaveMediaAsset(adminUid, {
         title: uploadTitle.trim() || file.name.replace(/\.[^/.]+$/, ''),
@@ -159,7 +175,8 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
       setUploadModuleId('');
       setUploadLessonId('');
       setUploadExerciseId('');
-      notify('ok', 'Fichier importé dans Firebase Storage et enregistré dans la médiathèque.');
+      setActiveFileInfo(null);
+      notify('ok', 'Fichier importé et enregistré dans la médiathèque.');
     } catch (err) {
       const msg =
         err instanceof Error
@@ -168,6 +185,7 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
       setUploadError(msg);
       notify('err', msg);
     } finally {
+      uploadControllerRef.current = null;
       setUploading(false);
       setProgress(0);
       e.target.value = '';
@@ -506,8 +524,8 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
                 Firebase Storage
               </span>
             </div>
-            <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-              Conservé pour une activation ultérieure lorsque vous disposerez d’un stockage actif (Firebase Storage requiert actuellement le forfait Blaze). Aucun paiement n’est demandé ici.
+            <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5 leading-relaxed">
+              Conservé pour une activation future sans perte de code. Attention : <strong>Firebase Storage</strong> requiert le forfait Blaze et <strong>Cloudflare R2</strong> exige une carte bancaire enregistrée même pour son quota gratuit de 10 Go. Tant qu’aucune carte n’est ajoutée, utilisez <strong>YouTube non répertorié / Vimeo</strong> et les <strong>liens PDF HTTPS</strong> (100 % gratuits).
             </p>
           </div>
           <input
@@ -653,26 +671,48 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
             Publier immédiatement pour les apprenants
           </label>
 
-          <label className="flex flex-col items-center justify-center gap-2 p-5 border border-dashed border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer hover:bg-slate-50 dark:hover:bg-[#1A2433] transition-colors">
+          <label className="flex flex-col items-center justify-center gap-2 p-5 border border-dashed border-stone-300 dark:border-emerald-900/70 rounded-lg cursor-pointer hover:bg-canvas-light dark:hover:bg-elevated-dark transition-colors">
             {uploading ? (
               <div className="w-full space-y-2 text-center">
-                <div className="flex items-center justify-center gap-2 text-xs font-mono tabular-nums text-[#1B4D89] dark:text-[#60A5FA]">
+                <div className="flex items-center justify-center gap-2 text-xs font-mono tabular-nums text-forest-600 dark:text-emerald-400">
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  Importation en cours : {progress}%
+                  Importation : {progress} %
                 </div>
-                <div className="w-full h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                {activeFileInfo && (
+                  <p className="text-[11px] text-stone-600 dark:text-stone-300 truncate">
+                    {activeFileInfo.name} · {formatBytes(activeFileInfo.sizeBytes)}
+                  </p>
+                )}
+                <div className="w-full h-2 bg-stone-200 dark:bg-stone-800 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-[#1B4D89] dark:bg-[#60A5FA] transition-all duration-150"
+                    className="h-full bg-forest-600 dark:bg-emerald-500 transition-all duration-150"
                     style={{ width: `${progress}%` }}
                   />
                 </div>
+                <button
+                  type="button"
+                  onClick={(ev) => {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    handleCancelUpload();
+                  }}
+                  className="inline-flex items-center gap-1 px-3 py-1 text-[11px] font-medium text-rose-700 dark:text-rose-300 border border-rose-300 dark:border-rose-800 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/30 cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  Annuler l’envoi
+                </button>
               </div>
             ) : (
               <>
-                <Upload className="w-5 h-5 text-slate-400" />
-                <span className="text-xs font-medium text-center text-slate-700 dark:text-slate-300">
-                  Choisir une vidéo (MP4, MOV, WebM) ou un fichier · max 200 Mo
+                <Upload className="w-5 h-5 text-stone-400" />
+                <span className="text-xs font-medium text-center text-stone-700 dark:text-stone-300">
+                  Choisir une vidéo (MP4, MOV, M4V, WebM) ou un PDF · max 200 Mo
                 </span>
+                {activeFileInfo && (
+                  <span className="text-[11px] text-stone-500 dark:text-stone-400">
+                    Dernier fichier sélectionné : {activeFileInfo.name} ({formatBytes(activeFileInfo.sizeBytes)})
+                  </span>
+                )}
               </>
             )}
             <input
@@ -884,14 +924,17 @@ export const AdminMediaTab: React.FC<AdminMediaTabProps> = ({
                 thumbnailUrl={preview.thumbnailUrl}
               />
             )}
-            {(preview.kind === 'pdf' || preview.kind === 'document') && (
+            {preview.kind === 'pdf' && (
+              <PdfPreview url={preview.url} title={preview.title} />
+            )}
+            {preview.kind === 'document' && (
               <a
                 href={preview.url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-[#1B4D89] rounded-lg"
+                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg"
               >
-                Ouvrir le fichier dans un nouvel onglet
+                Ouvrir le document dans un nouvel onglet
                 <ExternalLink className="w-4 h-4" />
               </a>
             )}

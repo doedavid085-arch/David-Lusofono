@@ -1,8 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowRight, CheckCircle2, Clock, Video, BookOpen } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Clock, Video, BookOpen, AlertCircle, Eye } from 'lucide-react';
 import {
   CEFR_LABELS,
   CEFR_LEVELS,
+  STANDARD_COURSE_CATEGORIES,
   type Category,
   type CEFRLevel,
   type Course,
@@ -77,21 +78,21 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
     <div className="space-y-8">
       <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
         <div>
-          <p className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] mb-1">
-            Organisation : Niveau · Catégorie · Module · Chapitre · Leçon · Exercices
+          <p className="text-xs font-medium text-forest-600 dark:text-emerald-400 mb-1">
+            Bibliothèque structurée · A1 à C2 · {categories.length > 0 ? categories.length : STANDARD_COURSE_CATEGORIES.length} catégories
           </p>
-          <h1 className="font-display text-3xl font-semibold text-slate-900 dark:text-slate-50">
-            Parcours d’apprentissage
+          <h1 className="font-display text-3xl font-semibold text-stone-900 dark:text-stone-50">
+            Mes cours
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+          <p className="text-sm text-stone-600 dark:text-stone-400 mt-1">
             {hasDatabaseContent
-              ? 'Catalogue synchronisé depuis Firebase et modifiable depuis l’administration.'
-              : 'Programme de référence intégré — l’administrateur peut publier le catalogue et créer de nouveaux cours à tout moment.'}
+              ? 'Catalogue synchronisé depuis Firebase et gérable depuis l’espace Administration.'
+              : 'Programme de référence intégré — l’administrateur peut publier le catalogue initial et enrichir chaque catégorie à tout moment.'}
           </p>
         </div>
 
         {/* Active Variant Switcher */}
-        <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#131A24] border border-slate-200 dark:border-slate-800 rounded-lg self-start">
+        <div className="flex items-center gap-1 p-1 bg-stone-100 dark:bg-surface-dark border border-stone-200 dark:border-emerald-950/70 rounded-lg self-start">
           {(['PT-PT', 'PT-BR'] as VariantChoice[]).map((v) => (
             <button
               key={v}
@@ -102,8 +103,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               }}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 preferredVariant === v
-                  ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
-                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                  ? 'bg-forest-600 text-white shadow-xs'
+                  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
               }`}
             >
               {v === 'PT-PT' ? 'PT-PT · Européen' : 'PT-BR · Brésilien'}
@@ -113,7 +114,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
       </div>
 
       {/* Filters Row */}
-      <div className="flex flex-col gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col gap-3 pb-4 border-b border-stone-200 dark:border-emerald-950/70">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex flex-wrap items-center gap-1.5">
             {(['ALL', ...CEFR_LEVELS] as const).map((lvl) => (
@@ -123,8 +124,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 onClick={() => setSelectedLevel(lvl)}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedLevel === lvl
-                    ? 'bg-[#1B4D89] text-white dark:bg-[#2563A6]'
-                    : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-forest-600 text-white'
+                    : 'text-stone-600 dark:text-stone-300 hover:bg-forest-50 dark:hover:bg-elevated-dark'
                 }`}
               >
                 {lvl === 'ALL' ? 'Tous les niveaux' : lvl}
@@ -135,7 +136,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
           <button
             type="button"
             onClick={() => setVariantFilter((f) => (f === 'ALL' ? 'MATCH' : 'ALL'))}
-            className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-xs font-medium text-forest-600 dark:text-emerald-400 hover:underline self-start sm:self-auto whitespace-nowrap shrink-0 cursor-pointer"
           >
             {variantFilter === 'ALL'
               ? `Filtrer sur ma variante (${preferredVariant})`
@@ -150,8 +151,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
               onClick={() => setSelectedCategory('ALL')}
               className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 selectedCategory === 'ALL'
-                  ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                  : 'text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'bg-iris-600 text-white'
+                  : 'text-stone-600 dark:text-stone-400 border border-stone-200 dark:border-emerald-950/70 hover:bg-iris-50 dark:hover:bg-elevated-dark'
               }`}
             >
               Toutes catégories
@@ -163,8 +164,8 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 onClick={() => setSelectedCategory(cat.id)}
                 className={`px-2.5 py-1 text-xs rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   selectedCategory === cat.id
-                    ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
-                    : 'text-slate-600 dark:text-slate-400 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'bg-iris-600 text-white'
+                    : 'text-stone-600 dark:text-stone-400 border border-stone-200 dark:border-emerald-950/70 hover:bg-iris-50 dark:hover:bg-elevated-dark'
                 }`}
               >
                 {cat.name}
@@ -172,25 +173,36 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             ))}
           </div>
         )}
+
+        {categories.length === 0 && (
+          <p className="text-xs text-stone-500 dark:text-stone-400">
+            Thématiques prévues : {STANDARD_COURSE_CATEGORIES.map((c) => c.name).join(' · ')}
+          </p>
+        )}
       </div>
 
-      {/* Course Accordion/List */}
-      <div className="space-y-8">
+      {/* Course List */}
+      <div className="space-y-6">
         {filteredCourses.length === 0 ? (
-          <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-10 text-center">
-            <BookOpen className="w-6 h-6 text-slate-400 mx-auto mb-3" />
-            <p className="text-sm font-medium text-slate-800 dark:text-slate-200">
+          <div className="border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl p-10 text-center space-y-2">
+            <BookOpen className="w-6 h-6 text-stone-400 mx-auto" />
+            <p className="text-sm font-medium text-stone-800 dark:text-stone-200">
               Aucun cours publié pour ce filtre.
             </p>
           </div>
         ) : (
           filteredCourses.map((course) => {
+            const cat = categories.find((x) => x.id === course.categoryId);
             const courseModules = modules
               .filter((m) => m.courseId === course.id && m.published)
               .sort((a, b) => a.order - b.order);
             const courseLessons = lessons
               .filter((l) => l.courseId === course.id && l.published && matchesVariant(l.variant))
               .sort((a, b) => a.order - b.order);
+            const courseExercisesCount = courseLessons.reduce(
+              (acc, l) => acc + exercises.filter((e) => e.lessonId === l.id && e.published).length,
+              0,
+            );
             const introVideo = mediaAssets.find(
               (m) =>
                 m.published &&
@@ -202,27 +214,125 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
             );
             const introOpen = Boolean(openIntroCourseIds[course.id]);
 
+            const renderLessonRow = (lesson: Lesson) => {
+              const prog = progressMap.get(lesson.id);
+              const exCount = exercises.filter(
+                (e) => e.lessonId === lesson.id && e.published,
+              ).length;
+              const isPassed = Boolean(prog && prog.bestScore >= 60);
+              const isConsultedOnly = Boolean(prog && !isPassed);
+
+              return (
+                <button
+                  key={lesson.id}
+                  type="button"
+                  onClick={() => onSelectLesson(lesson)}
+                  className="w-full py-3.5 flex items-center justify-between gap-4 text-left hover:bg-forest-50/70 dark:hover:bg-elevated-dark/70 px-2 -mx-2 rounded-lg transition-colors cursor-pointer group"
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    {isPassed ? (
+                      <CheckCircle2
+                        className="w-4 h-4 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                        aria-label="Exercices réussis"
+                      />
+                    ) : isConsultedOnly ? (
+                      <Eye
+                        className="w-4 h-4 mt-0.5 shrink-0 text-iris-600 dark:text-iris-400"
+                        aria-label="Leçon consultée"
+                      />
+                    ) : (
+                      <CheckCircle2
+                        className="w-4 h-4 mt-0.5 shrink-0 text-stone-300 dark:text-stone-600"
+                        aria-label="Non commencée"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium text-stone-900 dark:text-stone-100 group-hover:text-forest-600 dark:group-hover:text-emerald-400 truncate">
+                        {lesson.title}
+                      </p>
+                      <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                        {lesson.chapter && (
+                          <>
+                            <span className="font-medium text-stone-600 dark:text-stone-300">
+                              {lesson.chapter}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                          </>
+                        )}
+                        <span>{lesson.variant === 'BOTH' ? 'PT-PT / PT-BR' : lesson.variant}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          {lesson.durationMinutes} min
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        {exCount > 0 ? (
+                          <span>
+                            {exCount} {exCount > 1 ? 'questions' : 'question'}
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-terracotta-600 dark:text-terracotta-400 font-medium">
+                            <AlertCircle className="w-3 h-3" />
+                            Exercices à ajouter
+                          </span>
+                        )}
+                        {lesson.videoUrl && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="inline-flex items-center gap-1">
+                              <Video className="w-3 h-3" />
+                              Vidéo
+                            </span>
+                          </>
+                        )}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    {isPassed && prog ? (
+                      <span className="font-mono text-xs font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
+                        Réussi · {prog.bestScore}%
+                      </span>
+                    ) : isConsultedOnly ? (
+                      <span className="text-xs font-medium text-iris-600 dark:text-iris-400">
+                        Consultée
+                      </span>
+                    ) : null}
+                    <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-forest-600 dark:group-hover:text-emerald-400 group-hover:translate-x-0.5 transition-all" />
+                  </div>
+                </button>
+              );
+            };
+
             return (
               <section
                 key={course.id}
-                className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl overflow-hidden"
+                className="border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl overflow-hidden"
               >
-                <div className="p-6 border-b border-slate-200 dark:border-slate-800 space-y-4">
+                <div className="p-6 border-b border-stone-200 dark:border-emerald-950/70 space-y-4">
                   <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                     <div className="space-y-1.5 max-w-2xl">
-                      <p className="text-xs font-mono text-[#1B4D89] dark:text-[#60A5FA]">
+                      <p className="text-xs font-mono text-forest-600 dark:text-emerald-400">
                         {course.level} · {CEFR_LABELS[course.level].name} ·{' '}
                         {course.variant === 'BOTH' ? 'PT-PT / PT-BR' : course.variant}
+                        {cat ? ` · ${cat.name}` : ''}
                       </p>
-                      <h2 className="font-display text-2xl font-semibold text-slate-900 dark:text-slate-50">
+                      <h2 className="font-display text-2xl font-semibold text-stone-900 dark:text-stone-50">
                         {course.title}
                       </h2>
-                      <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
+                      <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed">
                         {course.description}
                       </p>
+                      {courseLessons.length > 0 && courseExercisesCount === 0 && (
+                        <p className="text-xs text-terracotta-600 dark:text-terracotta-400 inline-flex items-center gap-1.5 pt-1">
+                          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                          Ce cours ne contient pas encore d’exercices évalués (10 questions recommandées par série).
+                        </p>
+                      )}
                     </div>
                     <div className="flex sm:flex-col items-center sm:items-end gap-2 shrink-0">
-                      <p className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                      <p className="text-xs text-stone-500 dark:text-stone-400 font-mono tabular-nums">
                         {courseLessons.length} {courseLessons.length > 1 ? 'leçons' : 'leçon'}
                       </p>
                       {introVideo && (
@@ -234,7 +344,7 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                               [course.id]: !prev[course.id],
                             }))
                           }
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-[#1B4D89]/40 text-[#1B4D89] dark:text-[#60A5FA] bg-[#F0F5FB]/60 dark:bg-[#1B4D89]/20 hover:bg-[#F0F5FB] dark:hover:bg-[#1B4D89]/30 whitespace-nowrap cursor-pointer"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg border border-forest-200 dark:border-emerald-800 text-forest-600 dark:text-emerald-400 bg-forest-50 dark:bg-elevated-dark hover:bg-forest-100 dark:hover:bg-forest-900 whitespace-nowrap cursor-pointer"
                         >
                           <Video className="w-3.5 h-3.5" />
                           {introOpen ? 'Masquer la présentation' : 'Vidéo de présentation'}
@@ -252,11 +362,11 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                 </div>
 
                 {courseLessons.length === 0 ? (
-                  <div className="p-6 text-sm text-slate-500 dark:text-slate-400">
-                    Les leçons de ce niveau ({course.level}) sont prêtes à être ajoutées depuis l’espace administrateur.
+                  <div className="p-6 text-sm text-stone-500 dark:text-stone-400">
+                    Les leçons de ce niveau ({course.level}) sont prêtes à être ajoutées depuis l’espace Administration.
                   </div>
                 ) : (
-                  <div className="divide-y divide-slate-200 dark:divide-slate-800">
+                  <div className="divide-y divide-stone-200 dark:divide-emerald-950/70">
                     {courseModules.length > 0 ? (
                       courseModules.map((mod) => {
                         const modLessons = courseLessons.filter((l) => l.moduleId === mod.id);
@@ -264,115 +374,25 @@ export const CoursesView: React.FC<CoursesViewProps> = ({
                         return (
                           <div key={mod.id} className="p-6 space-y-4">
                             <div>
-                              <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              <h3 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                                 {mod.title}
                               </h3>
                               {mod.description && (
-                                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                                <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
                                   {mod.description}
                                 </p>
                               )}
                             </div>
 
-                            <div className="divide-y divide-slate-100 dark:divide-slate-800/80 border-t border-slate-100 dark:border-slate-800/80">
-                              {modLessons.map((lesson) => {
-                                const prog = progressMap.get(lesson.id);
-                                const exCount = exercises.filter(
-                                  (e) => e.lessonId === lesson.id && e.published,
-                                ).length;
-                                return (
-                                  <button
-                                    key={lesson.id}
-                                    type="button"
-                                    onClick={() => onSelectLesson(lesson)}
-                                    className="w-full py-3.5 flex items-center justify-between gap-4 text-left hover:bg-[#F0F5FB]/50 dark:hover:bg-[#1A2433]/60 px-2 -mx-2 rounded-lg transition-colors cursor-pointer group"
-                                  >
-                                    <div className="flex items-start gap-3 min-w-0">
-                                      <CheckCircle2
-                                        className={`w-4 h-4 mt-0.5 shrink-0 ${
-                                          prog?.status === 'completed'
-                                            ? 'text-emerald-600 dark:text-emerald-400'
-                                            : 'text-slate-300 dark:text-slate-600'
-                                        }`}
-                                      />
-                                      <div className="min-w-0">
-                                        <p className="text-sm font-medium text-slate-900 dark:text-slate-100 group-hover:text-[#1B4D89] dark:group-hover:text-[#60A5FA] truncate">
-                                          {lesson.title}
-                                        </p>
-                                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                                          {lesson.chapter && (
-                                            <>
-                                              <span className="font-medium text-slate-600 dark:text-slate-300">
-                                                {lesson.chapter}
-                                              </span>
-                                              <span aria-hidden="true">·</span>
-                                            </>
-                                          )}
-                                          <span>{lesson.variant === 'BOTH' ? 'PT-PT / PT-BR' : lesson.variant}</span>
-                                          <span aria-hidden="true">·</span>
-                                          <span className="inline-flex items-center gap-1">
-                                            <Clock className="w-3 h-3" />
-                                            {lesson.durationMinutes} min
-                                          </span>
-                                          <span aria-hidden="true">·</span>
-                                          <span>
-                                            {exCount} {exCount > 1 ? 'exercices' : 'exercice'}
-                                          </span>
-                                          {lesson.videoUrl && (
-                                            <>
-                                              <span aria-hidden="true">·</span>
-                                              <span className="inline-flex items-center gap-1">
-                                                <Video className="w-3 h-3" />
-                                                Vidéo
-                                              </span>
-                                            </>
-                                          )}
-                                        </p>
-                                      </div>
-                                    </div>
-
-                                    <div className="flex items-center gap-3 shrink-0">
-                                      {prog?.status === 'completed' && prog.bestScore > 0 && (
-                                        <span className="font-mono text-xs font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
-                                          {prog.bestScore}%
-                                        </span>
-                                      )}
-                                      <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#1B4D89] dark:group-hover:text-[#60A5FA] group-hover:translate-x-0.5 transition-all" />
-                                    </div>
-                                  </button>
-                                );
-                              })}
+                            <div className="divide-y divide-stone-100 dark:divide-emerald-950/50 border-t border-stone-100 dark:border-emerald-950/50">
+                              {modLessons.map(renderLessonRow)}
                             </div>
                           </div>
                         );
                       })
                     ) : (
-                      <div className="p-6 divide-y divide-slate-100 dark:divide-slate-800/80">
-                        {courseLessons.map((lesson) => {
-                          const prog = progressMap.get(lesson.id);
-                          return (
-                            <button
-                              key={lesson.id}
-                              type="button"
-                              onClick={() => onSelectLesson(lesson)}
-                              className="w-full py-3.5 flex items-center justify-between gap-4 text-left hover:bg-[#F0F5FB]/50 dark:hover:bg-[#1A2433]/60 px-2 -mx-2 rounded-lg transition-colors cursor-pointer group"
-                            >
-                              <div className="flex items-start gap-3 min-w-0">
-                                <CheckCircle2
-                                  className={`w-4 h-4 mt-0.5 shrink-0 ${
-                                    prog?.status === 'completed'
-                                      ? 'text-emerald-600 dark:text-emerald-400'
-                                      : 'text-slate-300 dark:text-slate-600'
-                                  }`}
-                                />
-                                <p className="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
-                                  {lesson.title}
-                                </p>
-                              </div>
-                              <ArrowRight className="w-4 h-4 text-slate-400 group-hover:text-[#1B4D89]" />
-                            </button>
-                          );
-                        })}
+                      <div className="p-6 divide-y divide-stone-100 dark:divide-emerald-950/50">
+                        {courseLessons.map(renderLessonRow)}
                       </div>
                     )}
                   </div>

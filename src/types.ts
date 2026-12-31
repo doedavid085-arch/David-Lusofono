@@ -255,6 +255,7 @@ export interface Announcement {
   type: AnnouncementType;
   pinned: boolean;
   published: boolean;
+  imageUrl?: string;
   actionLabel?: string;
   actionTarget?: string;
   createdBy: string;
@@ -340,6 +341,68 @@ export const CEFR_LABELS: Record<CEFRLevel, { name: string; subtitle: string }> 
 };
 
 export const ADMIN_EMAIL = 'doedavid456@gmail.com';
+export const ADMIN_UID = 'UZmPyYKcmpVaklheiXDN5KQzjG13';
+export const DEFAULT_REMINDER_TIMEZONE = 'Africa/Abidjan';
+
+export interface StandardCategorySeed {
+  name: string;
+  description: string;
+  order: number;
+}
+
+export const STANDARD_COURSE_CATEGORIES: StandardCategorySeed[] = [
+  {
+    name: 'Verbes et conjugaison',
+    description: 'Temps verbaux, verbes réguliers et irréguliers, accords et emplois en contexte.',
+    order: 1,
+  },
+  {
+    name: 'Grammaire portugaise',
+    description: 'Structures de phrases, prépositions, pronoms, articles et règles essentielles.',
+    order: 2,
+  },
+  {
+    name: 'Vocabulaire',
+    description: 'Lexique thématique du quotidien, du voyage, des études et de la vie sociale.',
+    order: 3,
+  },
+  {
+    name: 'Expressions portugaises',
+    description: 'Tournures idiomatiques, nuances culturelles et différences PT-PT / PT-BR.',
+    order: 4,
+  },
+  {
+    name: 'Compréhension orale',
+    description: 'Écoute active de dialogues, récits et documents audio authentiques.',
+    order: 5,
+  },
+  {
+    name: 'Prononciation',
+    description: 'Sons, accents toniques, voyelles nasales et rythmes européen et brésilien.',
+    order: 6,
+  },
+  {
+    name: 'Lecture et compréhension écrite',
+    description: 'Textes progressifs, articles, récits courts et stratégies de lecture.',
+    order: 7,
+  },
+  {
+    name: 'Production écrite',
+    description: 'Rédaction guidée, messages, synthèses et argumentation écrite.',
+    order: 8,
+  },
+  {
+    name: 'Culture lusophone',
+    description: 'Histoire, traditions, musique et sociétés du monde lusophone.',
+    order: 9,
+  },
+  {
+    name: 'Portugais professionnel et spécialisé',
+    description: 'Communication au travail, réunions, correspondance et lexique spécialisé.',
+    order: 10,
+  },
+];
+
 export const WHATSAPP_NUMBER = '2250171343473';
 export const WHATSAPP_DISPLAY = '+225 0171343473';
 export const WHATSAPP_MESSAGE =

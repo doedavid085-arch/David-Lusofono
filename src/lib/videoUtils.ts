@@ -235,7 +235,12 @@ export function isDirectVideoUrl(rawUrl: string): boolean {
   // Exclude known iframe platforms
   if (getSafeVideoEmbedUrl(trimmed)) return false;
 
-  const lowerPath = decodeURIComponent(parsed.pathname).toLowerCase();
+  let lowerPath = parsed.pathname.toLowerCase();
+  try {
+    lowerPath = decodeURIComponent(parsed.pathname).toLowerCase();
+  } catch {
+    // Keep raw pathname if percent-encoding is malformed
+  }
   if (/\.(mp4|mov|webm|m4v|ogv|ogg|3gp)$/.test(lowerPath)) {
     return true;
   }
@@ -249,6 +254,50 @@ export function isDirectVideoUrl(rawUrl: string): boolean {
   }
 
   return false;
+}
+
+/**
+ * Infers an explicit HTML5 video MIME type from a URL path so browsers can
+ * better evaluate codec support for MP4, M4V, MOV, WebM, OGV, and 3GP.
+ */
+export function getVideoMimeType(rawUrl: string): string | undefined {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return undefined;
+  let lowerPath = trimmed.toLowerCase();
+  try {
+    const parsed = new URL(trimmed);
+    lowerPath = decodeURIComponent(parsed.pathname).toLowerCase();
+  } catch {
+    // fallback to trimmed string without query
+    lowerPath = trimmed.split('?')[0].toLowerCase();
+  }
+  if (lowerPath.endsWith('.mp4') || lowerPath.endsWith('.m4v')) return 'video/mp4';
+  if (lowerPath.endsWith('.mov')) return 'video/quicktime';
+  if (lowerPath.endsWith('.webm')) return 'video/webm';
+  if (lowerPath.endsWith('.ogv') || lowerPath.endsWith('.ogg')) return 'video/ogg';
+  if (lowerPath.endsWith('.3gp')) return 'video/3gpp';
+  return undefined;
+}
+
+/**
+ * Returns true if the URL points to a PDF document over HTTPS.
+ */
+export function isPdfUrl(rawUrl: string): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    let lowerPath = parsed.pathname.toLowerCase();
+    try {
+      lowerPath = decodeURIComponent(parsed.pathname).toLowerCase();
+    } catch {
+      // keep raw path
+    }
+    return lowerPath.endsWith('.pdf') || lowerPath.includes('.pdf?');
+  } catch {
+    return false;
+  }
 }
 
 export function isValidHttpsUrl(rawUrl: string): boolean {

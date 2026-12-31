@@ -1,6 +1,6 @@
-import React, { useMemo } from 'react';
-import { ExternalLink } from 'lucide-react';
-import { getVideoSourceInfo, isValidHttpsUrl } from '../lib/videoUtils';
+import React, { useEffect, useMemo, useState } from 'react';
+import { AlertCircle, Download, ExternalLink, FileText } from 'lucide-react';
+import { getVideoMimeType, getVideoSourceInfo, isValidHttpsUrl } from '../lib/videoUtils';
 
 interface VideoPlayerProps {
   url: string;
@@ -12,8 +12,8 @@ interface VideoPlayerProps {
 
 /**
  * Embeds YouTube (public/unlisted) and Vimeo (public/unlisted with privacy hash)
- * directly in-app via a safe HTTPS iframe, or plays direct MP4/MOV/WebM videos
- * natively. Never redirects learners away unless the URL cannot be embedded.
+ * directly in-app via a safe HTTPS iframe, or plays direct MP4/M4V/MOV/WebM videos
+ * natively with explicit MIME hints and codec fallback guidance.
  */
 export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   url,
@@ -22,13 +22,20 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   className = '',
   compact = false,
 }) => {
+  const [playbackError, setPlaybackError] = useState(false);
+
   const safeUrl = useMemo(() => {
     const trimmed = url.trim();
     if (!trimmed || !isValidHttpsUrl(trimmed)) return '';
     return trimmed;
   }, [url]);
 
+  useEffect(() => {
+    setPlaybackError(false);
+  }, [safeUrl]);
+
   const sourceInfo = useMemo(() => getVideoSourceInfo(safeUrl), [safeUrl]);
+  const mimeType = useMemo(() => getVideoMimeType(safeUrl), [safeUrl]);
 
   if (!safeUrl) return null;
 
@@ -40,7 +47,7 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   if (sourceInfo.embedUrl) {
     return (
       <div
-        className={`rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black aspect-video ${
+        className={`rounded-xl overflow-hidden border border-stone-200 dark:border-emerald-950/70 bg-black aspect-video ${
           compact ? 'max-h-72' : ''
         } ${className}`}
       >
@@ -58,9 +65,51 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
   }
 
   if (sourceInfo.kind === 'direct') {
+    if (playbackError) {
+      const isMov = mimeType === 'video/quicktime';
+      return (
+        <div
+          className={`rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-5 space-y-3 text-sm text-amber-950 dark:text-amber-100 ${className}`}
+        >
+          <div className="flex items-start gap-2.5">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700 dark:text-amber-400" />
+            <div className="space-y-1">
+              <p className="font-medium">
+                La lecture directe de cette vidéo n’est pas prise en charge par ce navigateur.
+              </p>
+              <p className="text-xs opacity-90">
+                {isMov
+                  ? 'Le format .MOV (codec HEVC / QuickTime) n’est pas toujours lisible dans tous les navigateurs. Pour une lecture universelle, privilégiez MP4 (H.264) ou YouTube/Vimeo non répertorié.'
+                  : 'Vérifiez que le lien HTTPS est accessible publiquement et que le format est encodé en MP4 (H.264/AAC) ou WebM.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <a
+              href={safeUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg"
+            >
+              Ouvrir la vidéo
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <a
+              href={safeUrl}
+              download
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium border border-amber-400 dark:border-amber-700 rounded-lg hover:bg-amber-100 dark:hover:bg-amber-900/40"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Télécharger
+            </a>
+          </div>
+        </div>
+      );
+    }
+
     return (
       <div
-        className={`rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-black ${
+        className={`rounded-xl overflow-hidden border border-stone-200 dark:border-emerald-950/70 bg-black ${
           compact ? 'max-h-72' : ''
         } ${className}`}
       >
@@ -69,10 +118,15 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
           playsInline
           preload="metadata"
           poster={safePoster}
-          src={safeUrl}
           aria-label={title}
+          onError={() => setPlaybackError(true)}
           className={`w-full ${compact ? 'max-h-72' : 'max-h-[480px]'} bg-black`}
         >
+          {mimeType ? (
+            <source src={safeUrl} type={mimeType} />
+          ) : (
+            <source src={safeUrl} />
+          )}
           Votre navigateur ne prend pas en charge la lecture directe de cette vidéo.
         </video>
       </div>
@@ -84,10 +138,78 @@ export const VideoPlayer: React.FC<VideoPlayerProps> = ({
       href={safeUrl}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex items-center gap-2 text-sm font-medium text-[#1B4D89] dark:text-[#60A5FA] hover:underline"
+      className="inline-flex items-center gap-2 text-sm font-medium text-forest-600 dark:text-emerald-400 hover:underline"
     >
       Ouvrir la vidéo : {title}
       <ExternalLink className="w-4 h-4 shrink-0" />
     </a>
+  );
+};
+
+interface PdfPreviewProps {
+  url: string;
+  title?: string;
+  compact?: boolean;
+}
+
+/**
+ * Displays an inline HTTPS PDF document preview with open/download fallback
+ * for mobile browsers that block embedded PDF frames.
+ */
+export const PdfPreview: React.FC<PdfPreviewProps> = ({
+  url,
+  title = 'Document PDF',
+  compact = false,
+}) => {
+  const safeUrl = url.trim();
+  if (!safeUrl || !isValidHttpsUrl(safeUrl)) return null;
+
+  return (
+    <div className="rounded-xl border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark overflow-hidden">
+      <div className="px-4 py-2.5 border-b border-stone-200 dark:border-emerald-950/70 flex flex-wrap items-center justify-between gap-2 bg-canvas-light dark:bg-canvas-dark">
+        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-700 dark:text-stone-200 truncate">
+          <FileText className="w-3.5 h-3.5 text-iris-600 dark:text-iris-400 shrink-0" />
+          <span className="truncate">{title}</span>
+        </span>
+        <div className="flex items-center gap-3 shrink-0">
+          <a
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-xs font-medium text-forest-600 dark:text-emerald-400 hover:underline"
+          >
+            Ouvrir
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <a
+            href={safeUrl}
+            download
+            className="inline-flex items-center gap-1 text-xs font-medium text-terracotta-600 dark:text-terracotta-400 hover:underline"
+          >
+            <Download className="w-3 h-3" />
+            Télécharger
+          </a>
+        </div>
+      </div>
+      <object
+        data={safeUrl}
+        type="application/pdf"
+        aria-label={title}
+        className={`w-full ${compact ? 'h-64' : 'h-[420px]'} bg-stone-100 dark:bg-stone-900`}
+      >
+        <div className="p-6 text-center space-y-2 text-xs text-stone-600 dark:text-stone-400">
+          <p>Votre navigateur n’affiche pas ce PDF directement dans la page.</p>
+          <a
+            href={safeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-forest-600 hover:bg-forest-700 rounded-lg"
+          >
+            Ouvrir le PDF
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+        </div>
+      </object>
+    </div>
   );
 };
