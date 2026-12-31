@@ -33,21 +33,21 @@ export const LiveClassInviteBanner: React.FC<LiveClassInviteBannerProps> = ({
   return (
     <div
       role="alert"
-      className="border border-emerald-300 dark:border-emerald-700 bg-emerald-50/95 dark:bg-emerald-950/60 rounded-xl p-4 sm:p-5 shadow-xs"
+      className="dl-card border border-emerald-400/50 dark:border-emerald-700/70 bg-forest-50 dark:bg-emerald-950/60 rounded-2xl p-4 sm:p-5"
     >
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-3.5 min-w-0">
-          <div className="w-10 h-10 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-forest-600 text-white flex items-center justify-center shrink-0">
             <Radio className="w-5 h-5" />
           </div>
           <div className="min-w-0 space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wide text-emerald-800 dark:text-emerald-300">
+            <p className="text-xs font-semibold uppercase tracking-wide text-forest-700 dark:text-emerald-300">
               Cours en direct en cours
             </p>
-            <h3 className="font-display text-lg font-semibold text-slate-900 dark:text-slate-50 truncate">
+            <h3 className="font-display text-lg font-semibold text-stone-900 dark:text-stone-50 truncate">
               {session.title}
             </h3>
-            <p className="text-xs text-slate-700 dark:text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <p className="text-xs text-stone-700 dark:text-stone-300 flex flex-wrap items-center gap-x-3 gap-y-1">
               <span>{session.theme}</span>
               <span>· {session.teacherName || 'David'}</span>
               <span className="inline-flex items-center gap-1">
@@ -55,7 +55,7 @@ export const LiveClassInviteBanner: React.FC<LiveClassInviteBannerProps> = ({
                 {session.maxParticipants} max
               </span>
               {remainingMin !== null && (
-                <span className="inline-flex items-center gap-1 font-mono">
+                <span className="inline-flex items-center gap-1 font-mono tabular-nums">
                   <Clock className="w-3.5 h-3.5" />
                   {remainingMin} min restantes
                 </span>
@@ -68,7 +68,7 @@ export const LiveClassInviteBanner: React.FC<LiveClassInviteBannerProps> = ({
           <button
             type="button"
             onClick={() => onAccept(session)}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-emerald-700 hover:bg-emerald-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
           >
             <Phone className="w-4 h-4" />
             Décrocher
@@ -76,7 +76,7 @@ export const LiveClassInviteBanner: React.FC<LiveClassInviteBannerProps> = ({
           <button
             type="button"
             onClick={() => onDecline(session.id)}
-            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-[#131A24] border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-sm font-medium text-stone-700 dark:text-stone-200 bg-surface-light dark:bg-surface-dark border border-stone-300 dark:border-emerald-950/80 hover:bg-stone-100 dark:hover:bg-elevated-dark rounded-xl transition-colors whitespace-nowrap cursor-pointer"
           >
             <PhoneOff className="w-4 h-4" />
             Refuser

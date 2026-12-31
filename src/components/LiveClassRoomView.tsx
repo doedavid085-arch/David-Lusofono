@@ -259,18 +259,18 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
   const joinedParticipants = participants.filter((p) => p.presence === 'joined');
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 dl-fade-up">
       {/* Room Header Bar */}
-      <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-full bg-emerald-600 text-white flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-xl bg-forest-600 text-white flex items-center justify-center shrink-0">
             <Radio className="w-4 h-4" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            <p className="text-xs font-medium text-forest-700 dark:text-emerald-400">
               En direct · {session.theme} · {session.level}
             </p>
-            <h1 className="font-display text-xl font-semibold text-slate-900 dark:text-slate-50 truncate">
+            <h1 className="font-display text-xl font-semibold text-stone-900 dark:text-stone-50 truncate">
               {session.title}
             </h1>
           </div>
@@ -278,10 +278,10 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <div
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-mono border ${
+            className={`inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-xl text-xs font-mono tabular-nums border ${
               remainingSeconds <= 300
                 ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200'
-                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#0F151E] text-slate-700 dark:text-slate-300'
+                : 'border-stone-200 dark:border-emerald-950/70 bg-canvas-light dark:bg-elevated-dark text-stone-700 dark:text-stone-300'
             }`}
             title="Temps restant avant fermeture automatique (sécurité budget)"
           >
@@ -292,7 +292,7 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
           <button
             type="button"
             onClick={handleLocalLeave}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] text-xs font-medium text-stone-700 dark:text-stone-200 border border-stone-300 dark:border-emerald-950/80 hover:bg-stone-100 dark:hover:bg-elevated-dark rounded-xl cursor-pointer transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
             Quitter la salle
@@ -303,7 +303,7 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
               type="button"
               disabled={endingAll}
               onClick={() => setConfirmEndOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[44px] text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded-xl cursor-pointer disabled:opacity-60 transition-colors"
             >
               <PhoneOff className="w-3.5 h-3.5" />
               Terminer pour tous
@@ -313,7 +313,7 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
       </div>
 
       {confirmEndOpen && isAdmin && (
-        <div className="border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <p className="text-sm text-rose-900 dark:text-rose-100">
             Confirmer la fermeture immédiate de la salle Daily.co pour <strong>tous les participants</strong> ?
           </p>
@@ -322,7 +322,7 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
               type="button"
               disabled={endingAll}
               onClick={handleEndForAll}
-              className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 px-4 py-2 min-h-[44px] text-xs font-semibold text-white bg-rose-700 hover:bg-rose-800 rounded-xl cursor-pointer disabled:opacity-60"
             >
               {endingAll && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               Oui, terminer maintenant
@@ -330,7 +330,7 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
             <button
               type="button"
               onClick={() => setConfirmEndOpen(false)}
-              className="px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 rounded-lg cursor-pointer"
+              className="px-3.5 py-2 min-h-[44px] text-xs font-medium text-stone-700 dark:text-stone-200 border border-stone-300 dark:border-emerald-950/80 rounded-xl cursor-pointer"
             >
               Annuler
             </button>
@@ -339,7 +339,7 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
       )}
 
       {error && (
-        <div className="border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 rounded-xl p-4 flex items-start gap-2.5 text-sm text-rose-900 dark:text-rose-100">
+        <div className="border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 rounded-2xl p-4 flex items-start gap-2.5 text-sm text-rose-900 dark:text-rose-100">
           <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
           <span>{error}</span>
         </div>
@@ -347,51 +347,51 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
 
       {/* Main Split: Daily.co Embedded Classroom + Participants Sidebar */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
-        <div className="xl:col-span-9 relative border border-slate-200 dark:border-slate-800 bg-slate-950 rounded-xl overflow-hidden min-h-[520px] sm:min-h-[600px]">
+        <div className="xl:col-span-9 relative border border-stone-200 dark:border-emerald-950/70 bg-forest-950 rounded-2xl overflow-hidden min-h-[460px] sm:min-h-[600px]">
           {joining && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/85 text-white gap-3 text-sm">
-              <Loader2 className="w-5 h-5 animate-spin text-[#60A5FA]" />
+            <div className="absolute inset-0 z-10 flex items-center justify-center bg-forest-950/90 text-white gap-3 text-sm">
+              <Loader2 className="w-5 h-5 animate-spin text-emerald-400" />
               <span>Connexion sécurisée à la salle de cours…</span>
             </div>
           )}
-          <div ref={containerRef} className="w-full h-[520px] sm:h-[600px]" />
+          <div ref={containerRef} className="w-full h-[460px] sm:h-[600px]" />
         </div>
 
-        <aside className="xl:col-span-3 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-4 space-y-4 h-fit">
+        <aside className="dl-card xl:col-span-3 border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-4 space-y-4 h-fit">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
-              <h2 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <Users className="w-4 h-4 text-forest-600 dark:text-emerald-400" />
+              <h2 className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                 Participants
               </h2>
             </div>
-            <span className="font-mono text-xs text-slate-500">
+            <span className="font-mono text-xs tabular-nums text-stone-500 dark:text-stone-400">
               {joinedParticipants.length} / {session.maxParticipants}
             </span>
           </div>
 
           {isAdmin && (
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
               Vous êtes <strong>modérateur</strong> : pour <strong>couper réellement un micro</strong> ou retirer un participant, utilisez le panneau <strong>« Personnes »</strong> intégré à la vidéo.
             </p>
           )}
 
           {joinedParticipants.length === 0 ? (
-            <p className="text-xs text-slate-500 py-4 text-center">
+            <p className="text-xs text-stone-500 dark:text-stone-400 py-4 text-center">
               En attente de participants connectés…
             </p>
           ) : (
-            <div className="divide-y divide-slate-200 dark:divide-slate-800">
+            <div className="divide-y divide-stone-200 dark:divide-emerald-950/70">
               {joinedParticipants.map((p) => (
                 <div key={p.id} className="py-2.5 flex items-center justify-between gap-2">
                   <div className="min-w-0">
-                    <p className="text-xs font-medium text-slate-900 dark:text-slate-100 truncate flex items-center gap-1.5">
+                    <p className="text-xs font-medium text-stone-900 dark:text-stone-100 truncate flex items-center gap-1.5">
                       {p.role === 'host' && (
-                        <ShieldCheck className="w-3.5 h-3.5 text-[#1B4D89] dark:text-[#60A5FA] shrink-0" />
+                        <ShieldCheck className="w-3.5 h-3.5 text-forest-600 dark:text-emerald-400 shrink-0" />
                       )}
                       {p.displayName}
                     </p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="text-[11px] text-stone-500 dark:text-stone-400">
                       {p.role === 'host' ? 'Enseignant' : 'Apprenant'}
                       {p.mutedByHost ? ' · Repère visuel (à couper dans la vidéo)' : ''}
                     </p>
@@ -404,10 +404,10 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
                       }
                       title="Indicateur visuel uniquement (ne coupe pas le micro Daily.co)"
                       aria-label="Basculer le repère visuel micro"
-                      className={`p-1.5 rounded-md border text-xs cursor-pointer ${
+                      className={`p-2 min-w-[36px] min-h-[36px] flex items-center justify-center rounded-xl border text-xs cursor-pointer ${
                         p.mutedByHost
                           ? 'border-amber-300 dark:border-amber-700 bg-amber-50 dark:bg-amber-950/30 text-amber-700 dark:text-amber-300'
-                          : 'border-slate-200 dark:border-slate-700 text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'
+                          : 'border-stone-200 dark:border-emerald-950/70 text-stone-500 hover:text-stone-800 dark:hover:text-stone-200'
                       }`}
                     >
                       <MicOff className="w-3.5 h-3.5" />
@@ -418,7 +418,7 @@ export const LiveClassRoomView: React.FC<LiveClassRoomViewProps> = ({
             </div>
           )}
 
-          <div className="space-y-1.5 text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-200 dark:border-slate-800 leading-relaxed">
+          <div className="space-y-1.5 text-[11px] text-stone-500 dark:text-stone-400 pt-2 border-t border-stone-200 dark:border-emerald-950/70 leading-relaxed">
             <p>
               <strong>Repère micro :</strong> l’icône ci-dessus est un simple pense-bête visuel. La coupure réelle du micro se fait dans le panneau « Personnes » de la vidéo.
             </p>

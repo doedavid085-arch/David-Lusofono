@@ -78,16 +78,16 @@ export const AudioPronounceButton: React.FC<AudioPronounceButtonProps> = ({
 
   const baseButtonClasses =
     size === 'icon'
-      ? 'inline-flex items-center justify-center gap-1 p-1.5 min-w-[30px] min-h-[30px] rounded-md border transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]/40'
+      ? 'inline-flex items-center justify-center gap-1 p-2 min-w-[36px] min-h-[36px] rounded-xl border transition-colors shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40'
       : size === 'sm'
-        ? 'inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]/40'
-        : 'inline-flex items-center justify-center gap-2 px-3 py-2 text-xs sm:text-sm font-medium rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#1B4D89]/40';
+        ? 'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 min-h-[36px] text-xs font-medium rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40'
+        : 'inline-flex items-center justify-center gap-2 px-3.5 py-2.5 min-h-[44px] text-xs sm:text-sm font-medium rounded-xl border transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest-600/40';
 
   const toneClasses = isPlaying
-    ? 'border-[#1B4D89] bg-[#1B4D89] text-white dark:border-[#60A5FA] dark:bg-[#2563A6]'
+    ? 'border-forest-600 bg-forest-600 text-white dark:border-emerald-500 dark:bg-emerald-600'
     : isError
       ? 'border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300'
-      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A24] text-[#1B4D89] dark:text-[#60A5FA] hover:bg-[#F0F5FB] dark:hover:bg-[#1B4D89]/25 hover:border-[#1B4D89]/40 dark:hover:border-[#60A5FA]/40';
+      : 'border-stone-200 dark:border-emerald-950/80 bg-surface-light dark:bg-elevated-dark text-forest-700 dark:text-emerald-300 hover:bg-forest-50 dark:hover:bg-forest-900/40 hover:border-forest-600/40 dark:hover:border-emerald-500/40';
 
   const buttonText = isPlaying
     ? 'Arrêter'
@@ -124,7 +124,7 @@ export const AudioPronounceButton: React.FC<AudioPronounceButtonProps> = ({
         {showVariantLabel && !isLoading && (
           <span
             className={`font-mono text-[10px] tracking-tight ${
-              isPlaying ? 'text-white/90' : 'text-slate-500 dark:text-slate-400'
+              isPlaying ? 'text-white/90' : 'text-stone-500 dark:text-stone-400'
             }`}
           >
             {variant}

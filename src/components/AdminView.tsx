@@ -125,37 +125,69 @@ export const AdminView: React.FC<AdminViewProps> = ({
     { id: 'reminders', label: 'Rappels & Sécurité', icon: Mail },
   ];
 
+  const publishedCoursesCount = courses.filter((c) => c.published).length;
+  const publishedAnnouncementsCount = announcements.filter((a) => a.published).length;
+  const studioStats = [
+    { label: 'Cours publiés', value: publishedCoursesCount, total: courses.length },
+    { label: 'Leçons', value: lessons.length },
+    { label: 'Exercices', value: exercises.length },
+    { label: 'Directs', value: liveSessions.length },
+    { label: 'Actualités', value: publishedAnnouncementsCount, total: announcements.length },
+  ];
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div>
-          <p className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] mb-1">
-            Administration sécurisée · Firebase Auth, Firestore &amp; Storage
-          </p>
-          <h1 className="font-display text-3xl font-semibold text-slate-900 dark:text-slate-50">
-            Studio de gestion
-          </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
-            Publiez cours, médias, exercices, défis, sondages et annonces sans toucher au code.
-          </p>
+    <div className="space-y-6 dl-fade-up">
+      <div className="dl-card rounded-2xl border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark p-5 sm:p-7 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-medium text-iris-600 dark:text-iris-400 mb-1">
+              Administration sécurisée · Firebase Auth, Firestore &amp; Worker
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-50 tracking-tight">
+              Studio de gestion
+            </h1>
+            <p className="text-sm text-stone-600 dark:text-stone-400 mt-1">
+              Publiez cours, médias, exercices, défis, sondages et annonces sans toucher au code.
+            </p>
+          </div>
+
+          {!hasDatabaseContent && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleSeed}
+              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
+              Publier le catalogue de démonstration
+            </button>
+          )}
         </div>
 
-        {!hasDatabaseContent && (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={handleSeed}
-            className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-          >
-            {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Database className="w-4 h-4" />}
-            Publier le catalogue de démonstration
-          </button>
-        )}
+        {/* Real compact KPI summary strip */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 pt-4 border-t border-stone-200 dark:border-emerald-950/70">
+          {studioStats.map((stat) => (
+            <div
+              key={stat.label}
+              className="rounded-xl bg-canvas-light dark:bg-canvas-dark border border-stone-200/80 dark:border-emerald-950/60 px-3.5 py-3"
+            >
+              <p className="text-[11px] font-medium text-stone-500 dark:text-stone-400 truncate">
+                {stat.label}
+              </p>
+              <p className="font-mono text-xl font-semibold tabular-nums text-stone-900 dark:text-stone-50 mt-0.5">
+                {stat.value}
+                {typeof stat.total === 'number' && stat.total !== stat.value && (
+                  <span className="text-xs font-normal text-stone-400 ml-1">/{stat.total}</span>
+                )}
+              </p>
+            </div>
+          ))}
+        </div>
       </div>
 
       {feedback && (
         <div
-          className={`flex items-center gap-2.5 p-3.5 rounded-lg border text-sm ${
+          className={`flex items-center gap-2.5 p-3.5 rounded-xl border text-sm ${
             feedback.type === 'ok'
               ? 'border-emerald-200 dark:border-emerald-900/60 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
               : 'border-rose-200 dark:border-rose-900/60 bg-rose-50 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
@@ -171,8 +203,8 @@ export const AdminView: React.FC<AdminViewProps> = ({
       )}
 
       {/* Horizontal scrollable tab bar for mobile & desktop */}
-      <div className="overflow-x-auto -mx-2 px-2 pb-1">
-        <div className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#131A24] border border-slate-200 dark:border-slate-800 rounded-lg">
+      <div className="overflow-x-auto no-scrollbar -mx-2 px-2 pb-1">
+        <div className="inline-flex items-center gap-1 p-1.5 bg-surface-light dark:bg-surface-dark border border-stone-200 dark:border-emerald-950/70 rounded-2xl dl-card">
           {tabs.map((item) => {
             const Icon = item.icon;
             return (
@@ -180,10 +212,10 @@ export const AdminView: React.FC<AdminViewProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setTab(item.id)}
-                className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 min-h-[40px] text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                   tab === item.id
-                    ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
-                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200'
+                    ? 'bg-forest-600 text-white shadow-xs'
+                    : 'text-stone-600 dark:text-stone-300 hover:bg-forest-50 dark:hover:bg-elevated-dark hover:text-stone-900 dark:hover:text-stone-100'
                 }`}
               >
                 <Icon className="w-3.5 h-3.5" />

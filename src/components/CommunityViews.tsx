@@ -24,6 +24,8 @@ import { stopAllPronunciation } from '../lib/pronunciation';
 import { VideoPlayer } from './VideoPlayer';
 import { AudioPronounceButton } from './AudioPronounceButton';
 
+const LETTERS = ['A', 'B', 'C', 'D', 'E', 'F'];
+
 interface ChallengesViewProps {
   profile: UserProfile | null;
   challenges: DailyChallenge[];
@@ -119,6 +121,13 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const scrollToQuestion = (qId: string) => {
+    const el = document.getElementById(`challenge-q-${qId}`);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  };
+
   const evaluate = async () => {
     if (!activeChallenge) return;
     if (!allAnswered) {
@@ -159,28 +168,33 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl space-y-8">
+    <div className="max-w-4xl space-y-7 dl-fade-up">
+      {/* Header with Streak Summary */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
-          <p className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] mb-1">
+          <p className="text-xs font-medium text-iris-600 dark:text-iris-400 mb-1">
             Gratuit &amp; ouvert à tous les apprenants inscrits
           </p>
-          <h1 className="font-display text-3xl font-semibold">Défi du jour</h1>
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-50 tracking-tight">
+            Défi du jour
+          </h1>
         </div>
-        <div className="flex items-center gap-6 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl px-5 py-3">
-          <div className="flex items-center gap-2">
-            <Flame className="w-4 h-4 text-[#9C7222] dark:text-[#D4AD5F]" />
+        <div className="dl-card flex items-center gap-6 border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl px-5 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-xl bg-terracotta-50 dark:bg-terracotta-500/15 flex items-center justify-center shrink-0">
+              <Flame className="w-4 h-4 text-terracotta-600 dark:text-terracotta-400" />
+            </div>
             <div>
-              <p className="text-[11px] text-slate-500">Série actuelle</p>
-              <p className="font-mono text-base font-semibold tabular-nums">
+              <p className="text-[11px] text-stone-500 dark:text-stone-400">Série actuelle</p>
+              <p className="font-mono text-base font-semibold tabular-nums text-stone-900 dark:text-stone-50">
                 {profile?.streakCurrent || 0} j
               </p>
             </div>
           </div>
-          <div className="h-7 w-px bg-slate-200 dark:bg-slate-800" />
+          <div className="h-8 w-px bg-stone-200 dark:bg-emerald-950/70" />
           <div>
-            <p className="text-[11px] text-slate-500">Record</p>
-            <p className="font-mono text-base font-semibold tabular-nums">
+            <p className="text-[11px] text-stone-500 dark:text-stone-400">Record</p>
+            <p className="font-mono text-base font-semibold tabular-nums text-forest-700 dark:text-emerald-400">
               {profile?.streakBest || 0} j
             </p>
           </div>
@@ -188,36 +202,41 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
       </div>
 
       {!activeChallenge ? (
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-10 text-center space-y-2">
-          <Calendar className="w-6 h-6 text-slate-400 mx-auto" />
-          <p className="text-sm font-medium">Aucun défi quotidien publié pour le moment.</p>
-          <p className="text-xs text-slate-500">
+        <div className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-10 text-center space-y-2">
+          <Calendar className="w-7 h-7 text-stone-400 mx-auto" />
+          <p className="text-sm font-medium text-stone-800 dark:text-stone-200">
+            Aucun défi quotidien publié pour le moment.
+          </p>
+          <p className="text-xs text-stone-500 dark:text-stone-400">
             Revenez bientôt : l’administrateur peut publier un nouveau défi de 10 questions depuis le Studio.
           </p>
         </div>
       ) : (
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 sm:p-8 space-y-6">
+        <div className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-5 sm:p-8 space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
-            <div className="space-y-1">
-              <p className="text-xs font-mono text-[#1B4D89] dark:text-[#60A5FA]">
+            <div className="space-y-1.5 min-w-0">
+              <p className="text-xs font-mono text-forest-700 dark:text-emerald-400">
                 {activeChallenge.dateKey} · {CHALLENGE_CATEGORY_LABELS[activeChallenge.category]} ·{' '}
                 Niveau {activeChallenge.level} · {totalQuestions} questions
               </p>
-              <h2 className="font-display text-2xl font-semibold">{activeChallenge.title}</h2>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold text-stone-900 dark:text-stone-50 leading-tight">
+                {activeChallenge.title}
+              </h2>
               {activeChallenge.description && (
-                <p className="text-sm text-slate-600 dark:text-slate-400">
+                <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
                   {activeChallenge.description}
                 </p>
               )}
               {alreadyAttempted && !submitted && (
-                <p className="text-xs text-emerald-700 dark:text-emerald-400 pt-1">
+                <p className="text-xs text-forest-700 dark:text-emerald-400 pt-1">
                   Participation déjà enregistrée : {alreadyAttempted.correctCount}/{alreadyAttempted.totalQuestions} ({alreadyAttempted.scorePercent}%). Vous pouvez refaire ce défi pour réviser.
                 </p>
               )}
             </div>
-            <div className="flex flex-col items-end gap-2 shrink-0">
+
+            <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between gap-3 shrink-0">
               <div
-                className="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-[#0F151E] border border-slate-200 dark:border-slate-800 rounded-lg"
+                className="inline-flex items-center gap-1 p-1 bg-stone-100 dark:bg-elevated-dark border border-stone-200 dark:border-emerald-950/70 rounded-xl"
                 role="group"
                 aria-label="Variante de prononciation du défi"
               >
@@ -227,10 +246,10 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                     type="button"
                     onClick={() => setAudioVariant(v)}
                     aria-pressed={audioVariant === v}
-                    className={`px-2 py-1 text-[11px] font-mono font-medium rounded transition-colors cursor-pointer ${
+                    className={`px-3 py-1.5 min-h-[36px] text-[11px] font-mono font-medium rounded-lg transition-colors cursor-pointer ${
                       audioVariant === v
-                        ? 'bg-white dark:bg-[#1B4D89] text-slate-900 dark:text-white shadow-xs'
-                        : 'text-slate-600 dark:text-slate-400'
+                        ? 'bg-forest-600 text-white shadow-xs'
+                        : 'text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-stone-100'
                     }`}
                   >
                     {v}
@@ -239,13 +258,15 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
               </div>
               {!submitted && (
                 <div className="text-right">
-                  <p className="font-mono text-xs font-semibold tabular-nums text-slate-600 dark:text-slate-300">
+                  <p className="font-mono text-xs font-semibold tabular-nums text-stone-700 dark:text-stone-300">
                     {answeredCount}/{totalQuestions} répondues
                   </p>
-                  <div className="w-28 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden mt-1.5 ml-auto">
+                  <div className="w-28 h-2 bg-stone-200 dark:bg-elevated-dark rounded-full overflow-hidden mt-1.5 ml-auto">
                     <div
-                      className="h-full bg-[#1B4D89] dark:bg-[#60A5FA] transition-all"
-                      style={{ width: `${totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0}%` }}
+                      className="h-full bg-forest-600 dark:bg-emerald-500 rounded-full transition-all duration-300"
+                      style={{
+                        width: `${totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0}%`,
+                      }}
                     />
                   </div>
                 </div>
@@ -253,10 +274,41 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
             </div>
           </div>
 
+          {/* Numbered 1-to-N Progress & Quick-Jump Strip */}
+          {totalQuestions > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-stone-200 dark:border-emerald-950/70">
+              {activeChallenge.questions.map((q, idx) => {
+                const answered = (answers[q.id] || '').trim().length > 0;
+                const isRight =
+                  submitted &&
+                  normalizeAnswer(answers[q.id] || '') === normalizeAnswer(q.correctAnswer);
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => scrollToQuestion(q.id)}
+                    aria-label={`Aller à la question ${idx + 1}`}
+                    className={`min-w-[36px] h-9 rounded-lg font-mono text-xs font-semibold transition-colors cursor-pointer ${
+                      submitted
+                        ? isRight
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-rose-600 text-white'
+                        : answered
+                          ? 'bg-forest-600 text-white'
+                          : 'bg-stone-100 dark:bg-elevated-dark text-stone-600 dark:text-stone-300 border border-stone-200 dark:border-emerald-950/70 hover:border-forest-600/50'
+                    }`}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* Challenge overall video */}
           {activeChallenge.videoUrl && (
             <div className="space-y-2">
-              <p className="text-xs font-semibold text-[#1B4D89] dark:text-[#60A5FA] flex items-center gap-1.5">
+              <p className="text-xs font-semibold text-forest-700 dark:text-emerald-400 flex items-center gap-1.5">
                 <Film className="w-3.5 h-3.5" />
                 Vidéo du défi
               </p>
@@ -266,7 +318,7 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                 thumbnailUrl={activeChallenge.videoThumbnailUrl}
               />
               {activeChallenge.videoExplanation && (
-                <p className="text-xs text-slate-600 dark:text-slate-400">
+                <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
                   {activeChallenge.videoExplanation}
                 </p>
               )}
@@ -275,23 +327,23 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
 
           {/* Final Result Summary (strictly hidden until all questions answered & validated) */}
           {submitted && finalScore && (
-            <div className="p-5 rounded-xl border border-[#1B4D89]/30 bg-[#F0F5FB] dark:bg-[#1B4D89]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="p-5 sm:p-6 rounded-2xl bg-forest-700 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <p className="text-xs font-semibold text-[#1B4D89] dark:text-[#60A5FA]">
+                <p className="text-xs font-medium text-emerald-200">
                   Résultat définitif
                 </p>
-                <p className="font-display text-3xl font-semibold tabular-nums mt-0.5">
+                <p className="font-display text-3xl sm:text-4xl font-semibold tabular-nums mt-0.5">
                   {finalScore.correct}/{finalScore.total}{' '}
-                  <span className="text-lg font-mono text-slate-600 dark:text-slate-300">
+                  <span className="text-lg font-mono text-emerald-200">
                     ({finalScore.percent}%)
                   </span>
                 </p>
                 {isAuthenticated && !saveError && (
-                  <p className="text-xs text-emerald-700 dark:text-emerald-400 mt-1">
+                  <p className="text-xs text-emerald-100/90 mt-1.5">
                     {saving ? 'Enregistrement en cours…' : 'Score et série enregistrés dans Firestore.'}
                   </p>
                 )}
-                {saveError && <p className="text-xs text-rose-600 mt-1">{saveError}</p>}
+                {saveError && <p className="text-xs text-rose-200 mt-1.5">{saveError}</p>}
               </div>
               <button
                 type="button"
@@ -300,7 +352,7 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                   setSubmitted(false);
                   setValidationWarning('');
                 }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#131A24] rounded-lg cursor-pointer self-start sm:self-auto"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 min-h-[44px] text-xs font-semibold text-forest-800 bg-white hover:bg-stone-100 rounded-xl cursor-pointer self-start sm:self-auto transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 Recommencer pour réviser
@@ -309,7 +361,7 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
           )}
 
           {/* Questions */}
-          <div className="space-y-5">
+          <div className="space-y-4">
             {activeChallenge.questions.map((q, idx) => {
               const val = answers[q.id] || '';
               const isRight =
@@ -317,11 +369,12 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
               return (
                 <div
                   key={q.id}
-                  className="p-4 sm:p-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-[#FAFBFD] dark:bg-[#0F151E] space-y-3"
+                  id={`challenge-q-${q.id}`}
+                  className="p-4 sm:p-5 rounded-2xl border border-stone-200 dark:border-emerald-950/70 bg-canvas-light/70 dark:bg-canvas-dark/60 space-y-3.5"
                 >
-                  <p className="text-sm font-medium">
-                    <span className="font-mono text-[#1B4D89] dark:text-[#60A5FA] mr-1.5">
-                      {idx + 1}/{totalQuestions}.
+                  <p className="text-sm sm:text-base font-medium text-stone-900 dark:text-stone-50 leading-snug">
+                    <span className="font-mono text-xs font-semibold text-terracotta-600 dark:text-terracotta-400 mr-2">
+                      {idx + 1}/{totalQuestions}
                     </span>
                     {q.prompt}
                   </p>
@@ -344,25 +397,45 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                   )}
 
                   {q.type === 'qcm' && q.options && q.options.length > 0 ? (
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                      {q.options.map((opt) => (
-                        <button
-                          key={opt}
-                          type="button"
-                          disabled={submitted}
-                          onClick={() => {
-                            setAnswers((prev) => ({ ...prev, [q.id]: opt }));
-                            setValidationWarning('');
-                          }}
-                          className={`text-left px-3.5 py-2.5 text-sm rounded-lg border transition-colors cursor-pointer ${
-                            val === opt
-                              ? 'border-[#1B4D89] bg-[#F0F5FB] dark:bg-[#1B4D89]/25 font-medium'
-                              : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-[#131A24]'
-                          }`}
-                        >
-                          {opt}
-                        </button>
-                      ))}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      {q.options.map((opt, optIdx) => {
+                        const isSelected = val === opt;
+                        const isCorrectOpt =
+                          submitted && normalizeAnswer(opt) === normalizeAnswer(q.correctAnswer);
+                        return (
+                          <button
+                            key={opt}
+                            type="button"
+                            disabled={submitted}
+                            onClick={() => {
+                              setAnswers((prev) => ({ ...prev, [q.id]: opt }));
+                              setValidationWarning('');
+                            }}
+                            className={`text-left px-3.5 py-3 min-h-[48px] text-sm rounded-xl border transition-all flex items-center gap-3 cursor-pointer disabled:cursor-default ${
+                              submitted
+                                ? isCorrectOpt
+                                  ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-100 font-medium'
+                                  : isSelected
+                                    ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/35 text-rose-900 dark:text-rose-100'
+                                    : 'border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark text-stone-500 dark:text-stone-400'
+                                : isSelected
+                                  ? 'border-forest-600 bg-forest-50 dark:bg-elevated-dark text-forest-800 dark:text-emerald-200 font-medium shadow-xs'
+                                  : 'border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark text-stone-800 dark:text-stone-100 hover:border-forest-600/50'
+                            }`}
+                          >
+                            <span
+                              className={`w-7 h-7 rounded-lg font-mono text-xs font-semibold flex items-center justify-center shrink-0 ${
+                                isSelected
+                                  ? 'bg-forest-600 text-white'
+                                  : 'bg-stone-100 dark:bg-elevated-dark text-stone-600 dark:text-stone-300'
+                              }`}
+                            >
+                              {LETTERS[optIdx] || optIdx + 1}
+                            </span>
+                            <span className="leading-snug">{opt}</span>
+                          </button>
+                        );
+                      })}
                     </div>
                   ) : (
                     <input
@@ -374,31 +447,31 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                         setValidationWarning('');
                       }}
                       placeholder="Votre réponse..."
-                      className="w-full px-3.5 py-2.5 text-sm bg-white dark:bg-[#131A24] border border-slate-300 dark:border-slate-700 rounded-lg"
+                      className="w-full min-h-[46px] px-4 py-2.5 text-sm bg-surface-light dark:bg-surface-dark border border-stone-300 dark:border-emerald-950/70 rounded-xl text-stone-900 dark:text-stone-100 placeholder:text-stone-400"
                     />
                   )}
 
                   {/* Per-question explanation & video ONLY revealed after final validation */}
                   {submitted && (
                     <div
-                      className={`text-xs sm:text-sm p-3.5 rounded-lg border space-y-2 ${
+                      className={`text-xs sm:text-sm p-4 rounded-xl border space-y-2.5 ${
                         isRight
-                          ? 'border-emerald-200 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200'
-                          : 'border-rose-200 bg-rose-50/70 dark:bg-rose-950/30 text-rose-800 dark:text-rose-200'
+                          ? 'border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/80 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-100'
+                          : 'border-rose-200 dark:border-rose-800/70 bg-rose-50/80 dark:bg-rose-950/30 text-rose-900 dark:text-rose-100'
                       }`}
                     >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div className="flex items-start gap-2">
                           {isRight ? (
-                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-emerald-600 dark:text-emerald-400" />
                           ) : (
-                            <XCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                            <XCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
                           )}
                           <div>
-                            <p className="font-medium">
+                            <p className="font-semibold">
                               {isRight ? 'Correct' : `Réponse attendue : ${q.correctAnswer}`}
                             </p>
-                            {q.explanation && <p className="mt-0.5 opacity-90">{q.explanation}</p>}
+                            {q.explanation && <p className="mt-0.5 opacity-90 leading-relaxed">{q.explanation}</p>}
                           </div>
                         </div>
                         {q.correctAnswer && (
@@ -416,7 +489,7 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                         )}
                       </div>
                       {q.videoUrl && (
-                        <div className="pt-2 border-t border-current/15 space-y-1.5">
+                        <div className="pt-2.5 border-t border-current/15 space-y-1.5">
                           <p className="text-xs font-semibold flex items-center gap-1.5">
                             <Film className="w-3.5 h-3.5" />
                             Explication vidéo
@@ -440,24 +513,24 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
           </div>
 
           {!submitted && (
-            <div className="space-y-3 pt-2">
+            <div className="space-y-3 pt-2 border-t border-stone-200 dark:border-emerald-950/70">
               {validationWarning && (
                 <p className="text-xs text-rose-600 dark:text-rose-400">{validationWarning}</p>
               )}
-              <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 {!isAuthenticated ? (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
                     <button
                       type="button"
                       onClick={() => onOpenAuth('register')}
-                      className="text-[#1B4D89] dark:text-[#60A5FA] font-medium hover:underline cursor-pointer"
+                      className="text-forest-700 dark:text-emerald-400 font-semibold hover:underline cursor-pointer"
                     >
                       Inscrivez-vous ou connectez-vous
                     </button>{' '}
                     pour enregistrer votre note sur 10 et votre série.
                   </p>
                 ) : (
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-stone-500 dark:text-stone-400">
                     Les résultats s’afficheront après validation des {totalQuestions} réponses.
                   </p>
                 )}
@@ -465,7 +538,7 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                   type="button"
                   disabled={saving || !allAnswered}
                   onClick={evaluate}
-                  className="px-6 py-2.5 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ml-auto"
+                  className="px-6 py-3 min-h-[46px] text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors sm:ml-auto whitespace-nowrap"
                 >
                   {saving
                     ? 'Enregistrement...'
@@ -479,12 +552,14 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
 
       {/* Past challenges archive for revision */}
       {pastChallenges.length > 0 && (
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-3">
+        <div className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-5 sm:p-6 space-y-3">
           <div className="flex items-center gap-2">
-            <History className="w-4 h-4 text-[#1B4D89] dark:text-[#60A5FA]" />
-            <h3 className="font-display text-xl font-semibold">Revoir les anciens défis</h3>
+            <History className="w-4 h-4 text-forest-600 dark:text-emerald-400" />
+            <h3 className="font-display text-xl font-semibold text-stone-900 dark:text-stone-50">
+              Revoir les anciens défis
+            </h3>
           </div>
-          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+          <div className="divide-y divide-stone-200 dark:divide-emerald-950/70">
             {pastChallenges.map((ch) => {
               const pastAttempt = attempts.find((a) => a.dateKey === ch.dateKey);
               return (
@@ -492,15 +567,17 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
                   key={ch.id}
                   type="button"
                   onClick={() => switchChallenge(ch.id)}
-                  className="w-full py-3 flex items-center justify-between gap-4 text-left hover:text-[#1B4D89] dark:hover:text-[#60A5FA] transition-colors cursor-pointer"
+                  className="w-full py-3.5 min-h-[48px] flex items-center justify-between gap-4 text-left hover:text-forest-600 dark:hover:text-emerald-400 transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{ch.title}</p>
-                    <p className="text-xs text-slate-500 font-mono">
+                    <p className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                      {ch.title}
+                    </p>
+                    <p className="text-xs text-stone-500 dark:text-stone-400 font-mono mt-0.5">
                       {ch.dateKey} · {ch.level} · {ch.questions.length} q.
                     </p>
                   </div>
-                  <span className="text-xs font-mono text-[#1B4D89] dark:text-[#60A5FA] shrink-0">
+                  <span className="text-xs font-mono font-semibold text-forest-700 dark:text-emerald-400 shrink-0 tabular-nums">
                     {pastAttempt
                       ? `${pastAttempt.correctCount}/${pastAttempt.totalQuestions} (${pastAttempt.scorePercent}%)`
                       : 'Ouvrir'}
@@ -514,18 +591,22 @@ export const ChallengesView: React.FC<ChallengesViewProps> = ({
 
       {/* Participation History */}
       {attempts.length > 0 && (
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-3">
-          <h3 className="font-display text-xl font-semibold">Mon historique de participation</h3>
-          <div className="divide-y divide-slate-200 dark:divide-slate-800">
+        <div className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-5 sm:p-6 space-y-3">
+          <h3 className="font-display text-xl font-semibold text-stone-900 dark:text-stone-50">
+            Mon historique de participation
+          </h3>
+          <div className="divide-y divide-stone-200 dark:divide-emerald-950/70">
             {attempts.map((a) => (
               <div key={a.id} className="py-3 flex items-center justify-between gap-4 text-sm">
-                <div>
-                  <p className="font-medium">{a.challengeTitle || `Défi du ${a.dateKey}`}</p>
-                  <p className="text-xs text-slate-500 font-mono">
+                <div className="min-w-0">
+                  <p className="font-medium text-stone-900 dark:text-stone-100 truncate">
+                    {a.challengeTitle || `Défi du ${a.dateKey}`}
+                  </p>
+                  <p className="text-xs text-stone-500 dark:text-stone-400 font-mono">
                     {a.dateKey}
                   </p>
                 </div>
-                <span className="font-mono font-semibold text-[#1B4D89] dark:text-[#60A5FA] tabular-nums">
+                <span className="font-mono font-semibold text-forest-700 dark:text-emerald-400 tabular-nums shrink-0">
                   {a.correctCount}/{a.totalQuestions} · {a.scorePercent}%
                 </span>
               </div>
@@ -586,18 +667,22 @@ export const PollsView: React.FC<PollsViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl space-y-6">
+    <div className="max-w-4xl space-y-6 dl-fade-up">
       <div>
-        <p className="text-xs font-medium text-[#1B4D89] dark:text-[#60A5FA] mb-1">
+        <p className="text-xs font-medium text-iris-600 dark:text-iris-400 mb-1">
           Votre avis compte
         </p>
-        <h1 className="font-display text-3xl font-semibold">Sondages</h1>
+        <h1 className="font-display text-3xl sm:text-4xl font-semibold text-stone-900 dark:text-stone-50 tracking-tight">
+          Sondages
+        </h1>
       </div>
 
       {visiblePolls.length === 0 ? (
-        <div className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-10 text-center space-y-2">
-          <BarChart2 className="w-6 h-6 text-slate-400 mx-auto" />
-          <p className="text-sm font-medium">Aucun sondage actif pour le moment.</p>
+        <div className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-10 text-center space-y-2">
+          <BarChart2 className="w-7 h-7 text-stone-400 mx-auto" />
+          <p className="text-sm font-medium text-stone-800 dark:text-stone-200">
+            Aucun sondage actif pour le moment.
+          </p>
         </div>
       ) : (
         visiblePolls.map((poll) => {
@@ -610,37 +695,39 @@ export const PollsView: React.FC<PollsViewProps> = ({
           return (
             <div
               key={poll.id}
-              className="border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#131A24] rounded-xl p-6 space-y-4"
+              className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-5 sm:p-6 space-y-4"
             >
               <div>
-                <p className="text-xs font-mono text-slate-500">
+                <p className="text-xs font-mono text-stone-500 dark:text-stone-400">
                   {poll.startDate} → {poll.endDate} · {isOpen ? 'Ouvert' : 'Terminé'} · {total} vote
                   {total > 1 ? 's' : ''}
                 </p>
-                <h2 className="font-display text-xl font-semibold mt-1">{poll.question}</h2>
+                <h2 className="font-display text-xl sm:text-2xl font-semibold text-stone-900 dark:text-stone-50 mt-1 leading-snug">
+                  {poll.question}
+                </h2>
                 {poll.description && (
-                  <p className="text-sm text-slate-600 dark:text-slate-400 mt-1">
+                  <p className="text-sm text-stone-600 dark:text-stone-300 mt-1.5 leading-relaxed">
                     {poll.description}
                   </p>
                 )}
               </div>
 
               {showResults ? (
-                <div className="space-y-2.5">
+                <div className="space-y-3">
                   {poll.options.map((opt) => {
                     const count = pVotes.filter((v) => v.optionIds.includes(opt.id)).length;
                     const pct = total > 0 ? Math.round((count / total) * 100) : 0;
                     return (
-                      <div key={opt.id} className="space-y-1">
-                        <div className="flex justify-between text-sm">
+                      <div key={opt.id} className="space-y-1.5">
+                        <div className="flex justify-between text-sm text-stone-800 dark:text-stone-100">
                           <span>{opt.label}</span>
-                          <span className="font-mono text-xs tabular-nums text-slate-500">
+                          <span className="font-mono text-xs tabular-nums text-stone-500 dark:text-stone-400 shrink-0 ml-2">
                             {count} ({pct}%)
                           </span>
                         </div>
-                        <div className="h-2 w-full bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div className="h-2.5 w-full bg-stone-100 dark:bg-elevated-dark rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-[#1B4D89] dark:bg-[#60A5FA]"
+                            className="h-full bg-forest-600 dark:bg-emerald-500 rounded-full transition-all duration-300"
                             style={{ width: `${pct}%` }}
                           />
                         </div>
@@ -648,7 +735,7 @@ export const PollsView: React.FC<PollsViewProps> = ({
                     );
                   })}
                   {myVote && (
-                    <p className="text-xs text-emerald-700 dark:text-emerald-400 pt-1">
+                    <p className="text-xs text-forest-700 dark:text-emerald-400 pt-1">
                       Merci, votre vote est enregistré.
                     </p>
                   )}
@@ -662,10 +749,10 @@ export const PollsView: React.FC<PollsViewProps> = ({
                         key={opt.id}
                         type="button"
                         onClick={() => toggleOption(poll, opt.id)}
-                        className={`w-full text-left px-4 py-2.5 text-sm rounded-lg border transition-colors cursor-pointer ${
+                        className={`w-full text-left px-4 py-3 min-h-[46px] text-sm rounded-xl border transition-colors cursor-pointer ${
                           active
-                            ? 'border-[#1B4D89] bg-[#F0F5FB] dark:bg-[#1B4D89]/25 font-medium'
-                            : 'border-slate-200 dark:border-slate-700 hover:border-slate-400'
+                            ? 'border-forest-600 bg-forest-50 dark:bg-elevated-dark text-forest-800 dark:text-emerald-200 font-medium'
+                            : 'border-stone-200 dark:border-emerald-950/70 bg-canvas-light/60 dark:bg-canvas-dark/40 text-stone-800 dark:text-stone-100 hover:border-forest-600/50'
                         }`}
                       >
                         {opt.label}
@@ -676,7 +763,7 @@ export const PollsView: React.FC<PollsViewProps> = ({
                     type="button"
                     disabled={votingId === poll.id || (selected[poll.id] || []).length === 0}
                     onClick={() => handleVote(poll)}
-                    className="px-5 py-2 text-sm font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg cursor-pointer disabled:opacity-50"
+                    className="px-6 py-2.5 min-h-[44px] text-sm font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed transition-colors mt-1"
                   >
                     {votingId === poll.id ? 'Envoi...' : 'Voter'}
                   </button>

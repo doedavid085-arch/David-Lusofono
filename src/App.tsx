@@ -923,7 +923,7 @@ export default function App() {
                       setRedirectAuthBanner(null);
                       openAuth('login');
                     }}
-                    className="px-3 py-1 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-md cursor-pointer"
+                    className="px-3 py-1.5 text-xs font-semibold text-white bg-forest-600 hover:bg-forest-700 rounded-lg cursor-pointer"
                   >
                     Réessayer
                   </button>
@@ -948,7 +948,7 @@ export default function App() {
           />
         </>
       ) : (
-        <div className="min-h-screen bg-canvas-light dark:bg-canvas-dark text-stone-900 dark:text-stone-100 flex flex-col lg:flex-row">
+        <div className="min-h-screen overflow-x-clip bg-canvas-light dark:bg-canvas-dark text-stone-900 dark:text-stone-100 flex flex-col lg:flex-row">
           {/* Desktop Sidebar */}
           <aside className="hidden lg:flex lg:flex-col lg:w-64 shrink-0 border-r border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark sticky top-0 h-screen">
             <div className="p-6 border-b border-stone-200 dark:border-emerald-950/70">
@@ -1047,11 +1047,11 @@ export default function App() {
             >
               DAVID LUSÓFONO
             </button>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="p-2 text-stone-600 dark:text-stone-300 cursor-pointer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-elevated-dark cursor-pointer"
                 aria-label="Basculer le thème"
               >
                 {theme === 'light' ? <Moon className="w-4 h-4" /> : <Sun className="w-4 h-4" />}
@@ -1059,7 +1059,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen((v) => !v)}
-                className="p-2 text-stone-700 dark:text-stone-200 cursor-pointer"
+                className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-stone-700 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-elevated-dark cursor-pointer"
                 aria-label="Menu"
               >
                 {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
@@ -1172,7 +1172,7 @@ export default function App() {
                         setAdminUnlockedBanner(false);
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg whitespace-nowrap cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-forest-600 hover:bg-forest-700 rounded-lg whitespace-nowrap cursor-pointer"
                     >
                       <ShieldCheck className="w-3.5 h-3.5" />
                       Ouvrir l’Administration
@@ -1204,7 +1204,7 @@ export default function App() {
                       type="button"
                       disabled={sendingVerification || resendCooldown > 0}
                       onClick={handleResendVerification}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-white bg-[#1B4D89] hover:bg-[#153D6E] rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-forest-600 hover:bg-forest-700 rounded-lg whitespace-nowrap cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                     >
                       {sendingVerification ? (
                         <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1219,7 +1219,7 @@ export default function App() {
                       type="button"
                       disabled={recheckingAdmin}
                       onClick={handleRecheckAdmin}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-white dark:bg-[#131A24] border border-amber-300 dark:border-amber-700 rounded-lg hover:bg-amber-100/60 dark:hover:bg-amber-900/40 whitespace-nowrap cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium bg-surface-light dark:bg-surface-dark border border-amber-300 dark:border-amber-700 rounded-lg hover:bg-amber-100/60 dark:hover:bg-amber-900/40 whitespace-nowrap cursor-pointer disabled:opacity-60"
                     >
                       <RefreshCw className={`w-3.5 h-3.5 ${recheckingAdmin ? 'animate-spin' : ''}`} />
                       Revérifier
@@ -1491,7 +1491,7 @@ export default function App() {
           {/* Responsive Mobile Bottom Navigation */}
           <nav
             aria-label="Navigation principale mobile"
-            className="lg:hidden fixed bottom-0 inset-x-0 z-30 h-16 border-t border-stone-200 dark:border-emerald-950/70 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-sm grid grid-cols-5"
+            className="lg:hidden fixed bottom-0 inset-x-0 z-30 min-h-[64px] pb-safe border-t border-stone-200 dark:border-emerald-950/70 bg-surface-light/95 dark:bg-surface-dark/95 backdrop-blur-sm grid grid-cols-5"
           >
             {mobileBottomNavItems.map((item) => {
               const Icon = item.icon;

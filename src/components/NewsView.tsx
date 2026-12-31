@@ -27,7 +27,7 @@ export const NewsView: React.FC<NewsViewProps> = ({ announcements, onNavigate })
   }, [announcements, filterType]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 dl-fade-up">
       <div>
         <p className="text-xs font-medium text-iris-600 dark:text-iris-400 mb-1">
           Vie de la plateforme · Annonces &amp; nouveautés pédagogiques
@@ -41,13 +41,13 @@ export const NewsView: React.FC<NewsViewProps> = ({ announcements, onNavigate })
       </div>
 
       {/* Category Filter */}
-      <div className="flex flex-wrap items-center gap-1.5 pb-4 border-b border-stone-200 dark:border-emerald-950/70">
+      <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-4 border-b border-stone-200 dark:border-emerald-950/70">
         {(['ALL', 'info', 'new_course', 'event', 'challenge'] as const).map((type) => (
           <button
             key={type}
             type="button"
             onClick={() => setFilterType(type)}
-            className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+            className={`px-3.5 py-2 min-h-[40px] text-xs font-medium rounded-xl transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               filterType === type
                 ? 'bg-forest-600 text-white'
                 : 'text-stone-600 dark:text-stone-300 hover:bg-forest-50 dark:hover:bg-elevated-dark border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark'
@@ -59,7 +59,7 @@ export const NewsView: React.FC<NewsViewProps> = ({ announcements, onNavigate })
       </div>
 
       {publishedNews.length === 0 ? (
-        <div className="border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl p-10 text-center space-y-2">
+        <div className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl p-10 text-center space-y-2">
           <Newspaper className="w-6 h-6 text-stone-400 mx-auto" />
           <p className="text-sm font-medium text-stone-800 dark:text-stone-200">
             Aucune actualité publiée dans cette catégorie.
@@ -85,7 +85,7 @@ export const NewsView: React.FC<NewsViewProps> = ({ announcements, onNavigate })
             return (
               <article
                 key={item.id}
-                className="border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-xl overflow-hidden flex flex-col"
+                className="dl-card border border-stone-200 dark:border-emerald-950/70 bg-surface-light dark:bg-surface-dark rounded-2xl overflow-hidden flex flex-col"
               >
                 {hasImage && (
                   <div className="aspect-[16/9] bg-stone-100 dark:bg-stone-900 overflow-hidden">
@@ -129,7 +129,7 @@ export const NewsView: React.FC<NewsViewProps> = ({ announcements, onNavigate })
                       <button
                         type="button"
                         onClick={() => onNavigate(target)}
-                        className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-medium text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        className="inline-flex items-center gap-1.5 px-4 py-2.5 min-h-[42px] text-xs font-semibold text-white bg-terracotta-500 hover:bg-terracotta-600 rounded-xl transition-colors whitespace-nowrap cursor-pointer"
                       >
                         {item.actionLabel}
                         <ArrowRight className="w-3.5 h-3.5" />
